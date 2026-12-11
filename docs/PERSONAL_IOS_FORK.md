@@ -87,7 +87,7 @@ and settings. Check HealthKit and widgets if enabled by the signing account.
 - `android` contains a separate Kotlin/Compose/Room app. `StrandTests`,
   package test targets, `Tools` and inherited workflows cover checks,
   parity, diagnostics and releases.
-- The personal workflow uses `macos-26`, XcodeGen and the `NOOPiOS` Release
+- The personal workflow uses `macos-26-intel`, XcodeGen and the `NOOPiOS` Release
   device build. It follows the upstream packaging script
   `Tools/prepare-ios-sideload-app.sh`, which embeds an ad-hoc capability
   template. The declared minimum deployment target is iOS 17.
