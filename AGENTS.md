@@ -7,6 +7,14 @@ rules, add-a-metric/screen/command recipes), [`docs/BUILD.md`](docs/BUILD.md) co
 specific WHOOP-app features that stay out of scope (and their local equivalents). Read this first;
 follow the links for depth.
 
+## Personal iOS fork
+
+For setup, release and update instructions, see [Personal iOS fork](docs/PERSONAL_IOS_FORK.md).
+Keep the personal SideStore bundle identity stable across releases. Publish IPA
+builds through `personal-ios-release.yml` and preserve previous release assets.
+Keep setup changes separate from application changes. Verify installation and
+backup/restore on an iPhone when changing signing, packaging or persistence.
+
 ## What NOOP is (and the hard scope limits)
 
 NOOP is an **offline-by-default, on-device** companion app for WHOOP 4.0 and 5.0/MG straps (with
