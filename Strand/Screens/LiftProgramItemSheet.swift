@@ -186,7 +186,7 @@ struct LiftProgramItemSheet: View {
                             numberInput("60", text: $weightText, field: .weight)
                         }
                         field("Rest (seconds)") {
-                            numberInput("120", text: $restText, field: .rest)
+                            numberInput("\(LiftRestPrefs.seconds)", text: $restText, field: .rest)
                         }
                     }
                     // Max RPE is a CEILING, not effort planned in advance (Utku, 15 Sep 2026): the

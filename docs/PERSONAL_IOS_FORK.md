@@ -93,3 +93,28 @@ and settings. Check HealthKit and widgets if enabled by the signing account.
   template. The declared minimum deployment target is iOS 17.
 - For future work see [architecture](ARCHITECTURE.md), [build](BUILD.md),
   [iOS](IOS.md), [contributing](CONTRIBUTING.md) and [data model](DATA_MODEL.md).
+
+## Performance dashboard (12.2.0)
+
+The iPhone dashboard uses native SwiftUI and the existing NOOP data store. The
+gear on Today opens Settings or More. More keeps Trends, Coach (when enabled),
+Alarms, Backup & Sync and the rest of the index accessible. The sliders edit
+Today sections. Settings → Dashboard and training switches back to classic
+navigation and controls pinned steps, comparisons and lifting rest defaults.
+The app registers a plain background and 0–21 effort as fallbacks. Explicit
+preferences win. Effort is rescaled for display only.
+
+For each new configurable feature, document the default and the path to change
+it. Keep a stable preference key across upgrades. Review on an iPhone before
+relying on a new release.
+
+- Check the three rings and the five tabs. Compare two consecutive days and a
+  missing day. A dash represents a missing reading. The ring may carry a prior
+  night's score while the comparison requires an exact day.
+- Tap steps and verify the source. Tap Sleep and drag across heart rate after
+  selecting a stage. Check that vertical scrolling still works.
+- Start a lifting program with one unspecified rest and one explicit rest.
+  The first defaults to 90 seconds. Exercise overrides take priority.
+  Test end, early and disabled rest alerts on a connected strap. Check locked
+  and unlocked behavior separately. The app schedules these alerts locally.
+- Verify history and backup after an in-place SideStore update.

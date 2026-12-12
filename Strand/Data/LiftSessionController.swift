@@ -170,7 +170,7 @@ final class LiftSessionController: ObservableObject {
         // reopening a session mid-rest greets the user with three buzzes for a rest they have been
         // watching count down all along.
         if case .resting(_, let endsAt) = engine?.stage,
-           endsAt - Self.unixNow <= LiftSessionController.restWarningLeadSec {
+           endsAt - Self.unixNow <= (LiftRestPrefs.atEnd ? 0 : Self.restWarningLeadSec) {
             warnedFor = endsAt
         } else {
             warnedFor = nil
@@ -444,7 +444,7 @@ final class LiftSessionController: ObservableObject {
     func addExercise(_ name: String, primaryMuscle: LiftMuscle?, secondaryMuscles: [LiftMuscle]) -> Bool {
         let line = LiftPlanItem(exercise: name, primaryMuscle: primaryMuscle,
                                 secondaryMuscles: secondaryMuscles.filter { $0 != primaryMuscle },
-                                targetSets: 1, targetRepsLow: 0, targetWeightKg: 0,
+                                targetSets: 1, restSec: LiftRestPrefs.seconds, targetRepsLow: 0, targetWeightKg: 0,
                                 programItemId: UUID().uuidString, addedInSession: true)
         guard engine?.addExercise(line) == true else { return false }
         persist()
@@ -684,7 +684,10 @@ final class LiftSessionController: ObservableObject {
         restTimers = []
         guard let endsAt else { return }
         let times = Self.restEventTimes(endsAt: endsAt, now: Self.unixNow)
-        restTimers.append(after(times.warning) { $0.fireRestWarningIfDue() })
+        if let alert = LiftRestPrefs.alertTime(warning: times.warning, end: times.end,
+                                               enabled: LiftRestPrefs.enabled, atEnd: LiftRestPrefs.atEnd) {
+            restTimers.append(after(alert) { $0.fireRestWarningIfDue() })
+        }
         if let end = times.end {
             restTimers.append(after(end) { $0.restDidEnd() })
         }
@@ -733,5 +736,42 @@ final class LiftSessionController: ObservableObject {
                                             programName: programName,
                                             pendingValues: pendingValues,
                                             pendingWarmups: pendingWarmups))
+    }
+}
+
+enum LiftRestPrefs {
+    static let secondsKey = "personal.restSeconds"
+    static let enabledKey = "personal.restAlertEnabled"
+    static let atEndKey = "personal.restEndBuzz"
+    static let choices = [30, 45, 60, 90, 120, 150, 180]
+
+    static var seconds: Int {
+        #if os(iOS)
+        let value = UserDefaults.standard.integer(forKey: secondsKey)
+        return choices.contains(value) ? value : 90
+        #else
+        return LiftPlanItem.defaultRestSec
+        #endif
+    }
+
+    static func alertTime(warning: Int, end: Int?, enabled: Bool, atEnd: Bool) -> Int? {
+        guard enabled else { return nil }
+        return atEnd ? end : warning
+    }
+
+    static var enabled: Bool {
+        #if os(iOS)
+        return UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
+        #else
+        return true
+        #endif
+    }
+
+    static var atEnd: Bool {
+        #if os(iOS)
+        return UserDefaults.standard.object(forKey: atEndKey) as? Bool ?? true
+        #else
+        return false
+        #endif
     }
 }

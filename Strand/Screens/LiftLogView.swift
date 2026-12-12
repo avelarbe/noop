@@ -199,7 +199,7 @@ struct LiftLogView: View {
                                 primaryMuscle: known?.primaryMuscle,
                                 secondaryMuscles: known?.secondaryMuscles ?? [],
                                 targetSets: item.targetSets,
-                                restSec: item.restSec,
+                                restSec: item.restSec ?? LiftRestPrefs.seconds,
                                 targetRepsLow: item.targetRepsLow,
                                 targetRepsHigh: item.targetRepsHigh,
                                 targetRpe: item.targetRpe,
