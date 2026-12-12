@@ -18,7 +18,7 @@ jobs:
   build:
     if: github.event.repository.fork && github.ref == 'refs/heads/main'
     runs-on: macos-26-intel
-    timeout-minutes: 40
+    timeout-minutes: 90
     outputs:
       tag: ${{ steps.package.outputs.tag }}
     steps:
