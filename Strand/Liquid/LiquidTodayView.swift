@@ -18,6 +18,9 @@ import StrandAnalytics
 import WhoopProtocol
 
 struct LiquidTodayView: View {
+    var openMore: (() -> Void)? = nil
+    @AppStorage("personal.showSteps") private var showSteps = true
+    @AppStorage("personal.compare") private var compareDays = true
     @AppStorage(DayCycleMode.storageKey) private var dayCycleModeRaw = DayCycleMode.sleepOnset.rawValue
     private var dayCycleMode: DayCycleMode { DayCycleMode.persisted(dayCycleModeRaw) }
     @EnvironmentObject var repo: Repository
@@ -369,6 +372,10 @@ struct LiquidTodayView: View {
                         case .hero:
                             heroCard
                             if chargeLegacyRRGap { ChargeLegacyRRGapNote() }
+                            #if os(iOS)
+                            if showSteps { liquidCard(for: .steps) }
+                            if compareDays && selectedDayOffset == 0 { comparisonCard }
+                            #endif
                         case .liveSession: if liveSessionsBeta { liveSessionStartRow }
                         case .synthesis: synthesisSection
                         case .keyMetrics: keyMetricsSection
@@ -600,6 +607,19 @@ struct LiquidTodayView: View {
                 // which is the push-left behaviour rather than a separate approximation of it.
                 .headerTrailingControlFadeMask(reserving: headerControlsWidth)
                 HStack(spacing: headerClusterSpacing) {
+                    #if os(iOS)
+                    Menu {
+                        Button { showSettings = true } label: { Label("Settings", systemImage: "gearshape") }
+                        if let openMore {
+                            Button(action: openMore) { Label("More", systemImage: "ellipsis") }
+                        }
+                    } label: {
+                        Image(systemName: "gearshape.fill")
+                            .foregroundStyle(StrandPalette.textPrimary)
+                            .frame(width: NoopMetrics.compactControlSize, height: NoopMetrics.compactControlSize)
+                    }
+                    .accessibilityLabel("Profile and settings")
+                    #else
                     // Profile pic (the one set in Settings) → opens Settings, matching the classic Today.
                     Button { showSettings = true } label: {
                         Color.clear.frame(
@@ -619,6 +639,7 @@ struct LiquidTodayView: View {
                     }
                     .nativeLiquidGlassPhotoFinish()
                     .accessibilityLabel("Profile and settings")
+                    #endif
                     LiquidAddButton()
                     LiquidBatteryButton()
                     // One entry point for section order/visibility and both nested card editors.
@@ -695,8 +716,100 @@ struct LiquidTodayView: View {
         .accessibilityLabel("Start a live session. Beta. Silent strap coaching against today's Charge.")
     }
 
+    #if os(iOS)
+    private var recoveryTint: Color {
+        guard let score = chargeDisplay.pct?.rounded() else { return StrandPalette.textSecondary }
+        if score >= 67 { return StrandPalette.recovery100 }
+        return score >= 34 ? StrandPalette.metricAmber : StrandPalette.recovery000
+    }
+
+    private var comparisonCard: some View {
+        VStack(spacing: NoopMetrics.space3) {
+            HStack {
+                Text("Daily comparison")
+                Spacer()
+                Text("Today").frame(width: 70)
+                Text("Yesterday").frame(width: 70)
+            }
+            .font(StrandFont.caption)
+            .foregroundStyle(StrandPalette.textSecondary)
+            comparisonRow("recovery", "Recovery", "%")
+            comparisonRow("sleep_performance", "Sleep", "%")
+            comparisonRow("strain", "Strain", "", decimals: effortScale == .whoop ? 1 : 0)
+            Divider()
+            comparisonRow("hrv", "HRV", " ms")
+            comparisonRow("rhr", "Resting HR", " bpm")
+            comparisonRow("resp_rate", "Respiratory rate", "/min", decimals: 1)
+        }
+        .padding(NoopMetrics.space4)
+        .background(NoopPanelSurface(cornerRadius: 20, surfaceOpacity: cardOpacity))
+    }
+
+    private func comparisonRow(_ key: String, _ title: LocalizedStringKey, _ unit: String,
+                               decimals: Int = 0) -> some View {
+        // Compare exact calendar neighbours, never substitute the last available night.
+        let today = selectedLogicalDay
+        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: today)
+        func value(_ date: Date) -> Double? {
+            let day = Repository.localDayKey(date)
+            var raw = kSparks[key]?.last(where: { $0.0 == day })?.1
+            if key == "strain", day == Repository.localDayKey(today), displayDay == nil || displayDay?.day == day { raw = effortStrain(displayDay) ?? raw }
+            guard let raw else { return nil }
+            let number = key == "strain" ? UnitFormatter.effortValue(raw, scale: effortScale) : raw
+            let factor = decimals == 1 ? 10.0 : 1.0
+            return (number * factor).rounded() / factor
+        }
+        func formatted(_ number: Double?) -> String {
+            guard let number else { return "—" }
+            return String(format: "%.\(decimals)f", locale: AppLanguage.activeLocale, number) + unit
+        }
+        let current = value(today)
+        let previous = yesterday.flatMap(value)
+        return NavigationLink(value: TabRoute.metric(key)) {
+            HStack {
+                Text(title).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if let current, let previous {
+                    Image(systemName: current == previous ? "equal" : (current > previous ? "arrow.up" : "arrow.down"))
+                        .font(StrandFont.caption)
+                }
+                Text(formatted(current)).frame(width: 70)
+                Text(formatted(previous)).foregroundStyle(StrandPalette.textSecondary).frame(width: 70)
+            }
+            .font(StrandFont.subhead)
+            .monospacedDigit()
+            .minimumScaleFactor(0.7)
+            .foregroundStyle(StrandPalette.textPrimary)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+    #endif
+
     private var heroCard: some View {
         HStack(alignment: .top, spacing: 4) {
+            #if os(iOS)
+            HeroScoreCell(label: String(localized: "Sleep"), score: restScore, tint: StrandPalette.restColor,
+                          animated: dataLoaded, onGuide: { guideSection = .rest }, detailRoute: .sleep)
+            HeroScoreCell(label: String(localized: "Recovery"), score: chargeDisplay.pct,
+                          tint: recoveryTint, animated: dataLoaded, onGuide: { guideSection = .charge },
+                          detailRoute: .metric(HeroRingMetric.charge))
+            HeroScoreCell(label: String(localized: "Strain"),
+                          score: effortStrain(displayDay).map { UnitFormatter.effortValue($0, scale: effortScale) },
+                          tint: StrandPalette.effortColor, animated: dataLoaded,
+                          onGuide: { guideSection = .effort },
+                          maxValue: effortScale == .whoop ? 21 : 100,
+                          decimals: effortScale == .whoop ? 1 : 0,
+                          detailRoute: .metric(HeroRingMetric.effort))
+                .overlay(alignment: .topTrailing) {
+                    if let sourceLabel = heroSourceLabel {
+                        SourceBadge("\(sourceLabel)", tint: StrandPalette.textSecondary)
+                            .fixedSize()
+                            .offset(y: -(NoopMetrics.space4 + NoopMetrics.sourceBadgeHeight / 2))
+                            .allowsHitTesting(false)
+                    }
+                }
+            #else
             // #543 carry: an unscored today shows the last scored night's REAL Charge (labelled as prior by
             // the state pill) rather than an empty vessel, matching the classic Today, the widget/watch/Live
             // Activity (`Repository.widgetAnchor`) and Android. Effort deliberately does NOT carry — it is
@@ -730,6 +843,7 @@ struct LiquidTodayView: View {
                             .accessibilityLabel(Text("Source: \(sourceLabel)"))
                     }
                 }
+            #endif
         }
         .padding(.vertical, NoopMetrics.space4)
         .padding(.horizontal, NoopMetrics.space3)
@@ -787,6 +901,7 @@ struct LiquidTodayView: View {
             // reorder in Customise reflects on the home screen live. The hydration filter mirrors classic
             // TodayView's `enabledDashboardCards` and Android's `it != HYDRATION || hydrationEnabled`.
             ForEach(DashboardCardPrefs.decodeEnabled(dashboardCardsRaw)
+                        .filter { openMore == nil || !showSteps || $0 != .steps }
                         .filter { hydrationEnabled || $0 != .hydration }
                         // Coach off means the AI is off, so the launcher card goes with the tab: leaving it
                         // on Today would offer a feature the wearer has just switched off. Same gate shape
@@ -1784,6 +1899,7 @@ struct LiquidTodayView: View {
         let energyKcalSpark: [(String, Double)] = Set(winImportedKcal.keys).union(winOnDeviceKcal.keys).sorted()
             .compactMap { day in (winImportedKcal[day] ?? winOnDeviceKcal[day]).map { (day, $0) } }
         kSparks = [
+            "sleep_performance": restSeries.filter { $0.day >= sparkCutoff }.map { ($0.day, $0.value) },
             "recovery": sparkRows.compactMap { r in r.recovery.map { (r.day, $0) } },
             "strain": sparkRows.compactMap { r in r.strain.map { (r.day, $0) } },
             "hrv": sparkRows.compactMap { r in r.avgHrv.map { (r.day, $0) } },
@@ -2252,8 +2368,32 @@ private struct HeroScoreCell: View {
     /// Built here rather than inline so the linked and plain forms stay in one place and the body reads
     /// as three stacked elements rather than a branch.
     @ViewBuilder
-    private var gaugeView: some View {
-        let gauge = LiquidScoreGauge(
+    private var gauge: some View {
+        #if os(iOS)
+        let fraction = CGFloat(min(1, max(0, (score ?? 0) / maxValue)))
+        ZStack {
+            Circle().stroke(tint.opacity(0.16), lineWidth: 7)
+            Circle().trim(from: 0, to: fraction)
+                .stroke(AngularGradient(colors: [tint.opacity(0.72), tint, tint], center: .center),
+                        style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            VStack(spacing: 0) {
+                Text(score == nil ? "—" : spokenScore)
+                    .font(.system(size: 27, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(StrandPalette.textPrimary)
+                Text(verbatim: maxValue == 21 ? "/ 21" : "%")
+                    .font(StrandFont.caption)
+                    .foregroundStyle(tint)
+            }
+            .lineLimit(1).minimumScaleFactor(0.6)
+            .padding(.horizontal, NoopMetrics.space3)
+        }
+        .padding(NoopMetrics.space1)
+        .aspectRatio(1, contentMode: .fit)
+        .frame(maxWidth: Self.vesselDiameter)
+        #else
+        LiquidScoreGauge(
             score: score,
             tint: tint,
             diameter: Self.vesselDiameter,
@@ -2262,6 +2402,11 @@ private struct HeroScoreCell: View {
             decimals: decimals,
             tapPassesThrough: detailRoute != nil
         )
+        #endif
+    }
+
+    @ViewBuilder
+    private var gaugeView: some View {
         if let detailRoute {
             NavigationLink(value: detailRoute) { gauge }
                 .buttonStyle(LiquidPressStyle())

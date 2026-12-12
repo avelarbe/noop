@@ -66,6 +66,13 @@ final class LiftSessionTimingTests: XCTestCase {
         XCTAssertNil(over.end)
     }
 
+    func testPersonalRestAlert() {
+        XCTAssertEqual(LiftRestPrefs.alertTime(warning: 85, end: 90, enabled: true, atEnd: true), 90)
+        XCTAssertEqual(LiftRestPrefs.alertTime(warning: 85, end: 90, enabled: true, atEnd: false), 85)
+        XCTAssertNil(LiftRestPrefs.alertTime(warning: 85, end: 90, enabled: false, atEnd: true))
+        XCTAssertNil(LiftRestPrefs.alertTime(warning: 1, end: nil, enabled: true, atEnd: true))
+    }
+
     /// Undoing out of a rest cancels its timers: no warning, no end, for a rest that no longer runs.
     func testARestUndoneFiresNothing() {
         var buzzes: [UInt8] = []

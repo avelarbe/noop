@@ -264,6 +264,9 @@ struct SettingsView: View {
                 profileCard.staggeredAppear(index: 0)
                 unitsCard.staggeredAppear(index: 1)
                 appearanceCard.staggeredAppear(index: 2)
+                #if os(iOS)
+                personalDashboardCard
+                #endif
                 strapCard.staggeredAppear(index: 3)
                 #if os(iOS)
                 liveNotificationsCard.staggeredAppear(index: 3)
@@ -1861,7 +1864,9 @@ struct SettingsView: View {
     /// model — a 4.0 owner still needs the export to share decoded streams. The SpO2 candidate card is
     /// split out the same way (see `spo2CandidateCard`'s comment) — it is NOT WHOOP-5/MG-specific.
     @ViewBuilder private var experimentalCard: some View {
+        #if !os(iOS)
         liquidTodayCard
+        #endif
         liveSessionsCard
         // WHOOP 5/MG protocol research now lives in Test Centre. Everyday Settings no longer carries
         // a second copy; the persisted keys and reversible disable actions remain unchanged there.
@@ -1874,6 +1879,41 @@ struct SettingsView: View {
     /// Opt-in liquid Today redesign (default ON in this build). Off falls back to the
     /// classic dashboard immediately, no rebuild. Same data either way.
     @AppStorage("noop.liquidTodayEnabled") private var liquidTodayEnabled = true
+    #if os(iOS)
+    @AppStorage("personal.showSteps") private var showPinnedSteps = true
+    @AppStorage("personal.compare") private var compareDays = true
+    @AppStorage(LiftRestPrefs.secondsKey) private var personalRest = 90
+    @AppStorage(LiftRestPrefs.enabledKey) private var restAlertEnabled = true
+    @AppStorage(LiftRestPrefs.atEndKey) private var restAtEnd = true
+
+    private var personalDashboardCard: some View {
+        SettingsSection(icon: "circle.dashed", title: "Dashboard and training",
+                        blurb: "Exercise rest times override the default. Turn off the end alert to get the five-second warning instead.") {
+            VStack(alignment: .leading, spacing: NoopMetrics.rowSpacing) {
+                Toggle("Performance dashboard", isOn: $liquidTodayEnabled)
+                if liquidTodayEnabled {
+                    Toggle("Pin steps below rings", isOn: $showPinnedSteps)
+                    Toggle("Daily comparison", isOn: $compareDays)
+                }
+                Divider()
+                Picker("Default rest", selection: $personalRest) {
+                    ForEach(LiftRestPrefs.choices, id: \.self) { seconds in
+                        Text(verbatim: "\(seconds) s").tag(seconds)
+                    }
+                }
+                .pickerStyle(.menu)
+                Toggle("Rest vibration", isOn: $restAlertEnabled)
+                if restAlertEnabled {
+                    Toggle("Vibrate at end of rest", isOn: $restAtEnd)
+                }
+            }
+            .font(StrandFont.subhead)
+            .foregroundStyle(StrandPalette.textPrimary)
+            .tint(StrandPalette.accent)
+        }
+    }
+    #endif
+
     private var liquidTodayCard: some View {
         SettingsSection(
             icon: "drop.fill",
