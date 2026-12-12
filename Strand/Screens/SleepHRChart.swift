@@ -149,6 +149,9 @@ struct SleepHRChart: View {
                     }
                     if let i = ChartHoverMath.nearestIndex(toX: hx, xs: xs) {
                         let b = buckets[i]
+                        let elapsed = TimeInterval(b.ts) - nightStartTs
+                        let stage = intervals.first { elapsed >= $0.start && elapsed < $0.end }?.stage.label
+                        let time = timeFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(b.ts)))
                         let pt = CGPoint(x: xs[i],
                                          y: geo.size.height * (1 - CGFloat((b.bpm - lo) / max(1, hi - lo))))
                         CrosshairRule(x: pt.x, height: geo.size.height)
@@ -158,13 +161,22 @@ struct SleepHRChart: View {
                             container: geo.size,
                             tooltip: ChartTooltip(
                                 value: String(localized: "\(Int(b.bpm.rounded())) bpm"),
-                                label: timeFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(b.ts))),
+                                label: time + (stage.map { " · " + $0 } ?? ""),
                                 accent: StrandPalette.restColor))
                     }
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             .contentShape(Rectangle())
+            #if os(iOS)
+            .onTapGesture(coordinateSpace: .local) { point in hoverX = point.x }
+            .simultaneousGesture(DragGesture(minimumDistance: 12).onChanged { drag in
+                if abs(drag.translation.width) > abs(drag.translation.height) {
+                    hoverX = drag.location.x
+                }
+            })
+            .onChange(of: nightStartTs) { _, _ in hoverX = nil }
+            #endif
             .onContinuousHover(coordinateSpace: .local) { phase in
                 // Non-animating, as in OverviewHRChart: an animated update makes the readout lag the pointer.
                 var tx = Transaction()
