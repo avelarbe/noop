@@ -1898,7 +1898,8 @@ struct SettingsView: View {
                 Divider()
                 Picker("Default rest", selection: $personalRest) {
                     ForEach(LiftRestPrefs.choices, id: \.self) { seconds in
-                        Text(verbatim: "\(seconds) s").tag(seconds)
+                        let duration = String(seconds) + " s"
+                        Text(verbatim: duration).tag(seconds)
                     }
                 }
                 .pickerStyle(.menu)
