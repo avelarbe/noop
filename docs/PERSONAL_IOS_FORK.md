@@ -134,3 +134,18 @@ records during updates. Do not add integrations for these modules.
 Use the gear to export a trends report. Open a comparison group for details,
 then tap a metric for its own history. Review at narrow phone widths and with
 larger text, including missing nights and changes of year.
+
+## Sleep history on iPhone
+
+Sleep history uses the wake day. The upper chevrons page through periods and
+the lower chevrons move one calendar day. Windows end on the selected night.
+Compare averages against the immediately preceding window, omitting missing
+observations. Home keeps its previous-day reference. The sleep overview shows
+a separate mean of available readings in the 30 preceding calendar days.
+
+Overnight stress is experimental. Baevsky SI is computed over five-minute RR
+windows with at least 150 beats spanning at least 270 seconds. The local bands
+are below 50, 50 through 150 and above 150. Only nights with at least half
+the span covered receive a result. The index is an exploratory estimate of
+autonomic activity, independent of the WHOOP score. Check on-device coverage
+and performance on long histories before relying on the charts.

@@ -380,10 +380,10 @@ struct LiquidTodayView: View {
                             heroCard
                             if chargeLegacyRRGap { ChargeLegacyRRGapNote() }
                             #if os(iOS)
+                            dailyShortcuts
                             if showTarget { targetCard }
                             if compareDays { comparisonCard }
                             if showSteps { liquidCard(for: .steps) }
-                            dailyShortcuts
                             #endif
                         case .liveSession: if liveSessionsBeta { liveSessionStartRow }
                         case .synthesis: synthesisSection
@@ -690,9 +690,29 @@ struct LiquidTodayView: View {
             // #today-layout: the hero + Start-session row moved OUT of the scene into the reorderable
             // section block below. The wordmark's bottom pad (10) + the section VStack's 12 spacing keeps
             // the default hero-under-wordmark gap at the original 22.
+            #if os(iOS)
+            HStack {
+                Button { selectedDayOffset = min(earliestDayOffset, selectedDayOffset + 1) } label: {
+                    Image(systemName: "chevron.left").frame(width: 44, height: 44)
+                }.disabled(selectedDayOffset >= earliestDayOffset)
+                Spacer()
+                Button { showDayPicker = true } label: {
+                    Text(selectedLogicalDay, format: .dateTime.weekday(.wide).day().month(.wide))
+                        .font(StrandFont.subhead)
+                }
+                Spacer()
+                Button { selectedDayOffset = max(0, selectedDayOffset - 1) } label: {
+                    Image(systemName: "chevron.right").frame(width: 44, height: 44)
+                }.disabled(selectedDayOffset == 0)
+            }
+            .foregroundStyle(StrandPalette.textPrimary)
+            .background(NoopPanelSurface(cornerRadius: 22))
+            .padding(.top, NoopMetrics.space3)
+            #else
             LiquidWordmark()
                 .padding(.top, 30)
                 .padding(.bottom, 10)
+            #endif
         }
     }
 

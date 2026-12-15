@@ -163,7 +163,7 @@ struct SleepView: View {
                        // re-evaluates this heavy body.
                        onRefresh: { await repo.refresh() },
                        lazy: true,
-                       topBackground: resolved == nil ? nil : AnyView(sleepNightTopBackground)) {
+                       topBackground: sleepBackdrop(hasNight: resolved != nil)) {
             Group {
                 if let resolved {
                     // Each top-level section fades + rises in sequence on first appear (Reduce-Motion safe).
@@ -178,10 +178,16 @@ struct SleepView: View {
                         // Bleed past ScreenScaffold's 16/24 gutters so the hero column is edge-to-edge
                         // in the upper band; the night scene itself is the fixed topBackground.
                         // Customize sits at the end of the hero (not floating in a blank band).
+                        #if os(iOS)
+                        SleepHistoryPanel(anchor: Date(timeIntervalSince1970: Double(heroNight(resolved).session.endTs)),
+                                          groups: navDays, habitual: habitualMidsleepSec, offset: $nightOffset)
+                        sleepArrangeAffordance
+                        #else
                         restHero(resolved)
                             .padding(.horizontal, -16)
                             .padding(.top, -24)
                             .staggeredAppear(index: 0)
+                        #endif
                         alarmsEntry
                         // #sleep-layout: the analytical cards render in the user's saved order minus the
                         // hidden set, below the pinned Rest hero. Reordered via the Arrange sheet.
@@ -190,6 +196,9 @@ struct SleepView: View {
                         }
                     }
                 } else {
+                    #if os(iOS)
+                    SleepHistoryPanel(anchor: Date(), groups: navDays, habitual: habitualMidsleepSec, offset: $nightOffset)
+                    #endif
                     emptyState
                     alarmsEntry
                 }
@@ -592,6 +601,14 @@ struct SleepView: View {
 
     /// Fixed night-scene band behind Sleep scroll content — same ScreenScaffold.topBackground pattern
     /// as Home's sky. Tall enough for safe-area + hero; fades to surfaceBase before the first card.
+    private func sleepBackdrop(hasNight: Bool) -> AnyView? {
+        #if os(iOS)
+        return nil
+        #else
+        return hasNight ? AnyView(sleepNightTopBackground) : nil
+        #endif
+    }
+
     private var sleepNightTopBackground: some View {
         SleepPerformanceNightScene()
             .frame(maxWidth: .infinity)
