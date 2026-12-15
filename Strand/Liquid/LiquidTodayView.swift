@@ -764,12 +764,13 @@ struct LiquidTodayView: View {
             let upper = Double(band.upperBound) / 21
             let effort = effortStrain(displayDay)
             let scale = effortScale == .whoop ? 21.0 : 100.0
+            let rangeText = "\(Int((lower * scale).rounded()))–\(Int((upper * scale).rounded()))"
             NavigationLink(value: TabRoute.coupled) {
                 VStack(spacing: NoopMetrics.space3) {
                     HStack {
                         Label("Strain target", systemImage: "scope")
                         Spacer()
-                        Text(verbatim: "\(Int((lower * scale).rounded()))–\(Int((upper * scale).rounded()))")
+                        Text(verbatim: rangeText)
                             .monospacedDigit().bold()
                     }
                     .font(StrandFont.subhead)
