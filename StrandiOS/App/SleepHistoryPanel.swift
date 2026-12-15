@@ -165,7 +165,8 @@ struct SleepHistoryPanel: View {
                             Image(systemName: "chevron.right").font(StrandFont.caption)
                         }
                         if signal != .stress, let mean = precedingMonth(signal) {
-                            Text(String(localized: "Average") + " · 30 d   " + signal.format(mean))
+                            let comparison = String(localized: "Average") + " · 30 d   " + signal.format(mean)
+                            Text(verbatim: comparison)
                                 .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
                         }
                         if let detail = history[key]?.detail(signal) {
