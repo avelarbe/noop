@@ -118,3 +118,19 @@ relying on a new release.
   Test end, early and disabled rest alerts on a connected strap. Check locked
   and unlocked behavior separately. The app schedules these alerts locally.
 - Verify history and backup after an in-place SideStore update.
+
+## Daily performance (12.3.0)
+
+The iPhone performance dashboard compares the selected logical day to the
+immediately preceding calendar day, including across month and year boundaries.
+For example, 90% after 80% is +10 percentage points. Missing readings stay
+blank (dash), including when an older scored day exists. This supersedes the
+prior-night carry described above. Detailed charts may show long-term history.
+The target band uses the same recovery bands as the NOOP target notification.
+
+The personal dashboard omits body composition, Journal, medical-grade features,
+cycle and pregnancy coaching, lab panels and Apple Health. Preserve existing
+records during updates. Do not add integrations for these modules.
+Use the gear to export a trends report. Open a comparison group for details,
+then tap a metric for its own history. Review at narrow phone widths and with
+larger text, including missing nights and changes of year.

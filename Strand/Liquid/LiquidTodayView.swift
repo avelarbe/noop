@@ -18,6 +18,11 @@ import StrandAnalytics
 import WhoopProtocol
 
 struct LiquidTodayView: View {
+    #if os(iOS)
+    @State private var showDailyReport = false
+    @State private var expandedGroups = Set<DailyPerformanceGroup.Category>()
+    @AppStorage("personal.showTarget") private var showTarget = true
+    #endif
     var openMore: (() -> Void)? = nil
     @AppStorage("personal.showSteps") private var showSteps = true
     @AppStorage("personal.compare") private var compareDays = true
@@ -111,7 +116,8 @@ struct LiquidTodayView: View {
     @AppStorage(TodayLayoutPrefs.orderKey) private var sectionOrderRaw = ""
     @AppStorage(TodayLayoutPrefs.hiddenKey) private var hiddenSectionsRaw = ""
     private var sectionOrder: [TodaySection] {
-        TodayLayoutPrefs.visibleOrder(orderRaw: sectionOrderRaw, hiddenRaw: hiddenSectionsRaw)
+        let order = TodayLayoutPrefs.visibleOrder(orderRaw: sectionOrderRaw, hiddenRaw: hiddenSectionsRaw)
+        return openMore == nil ? order : order.filter { $0 != .menstrualCycle && $0 != .journal }
     }
     // #430 parity: the Key-Metrics grid honours the SAME editor selection/order + Detailed-tiles switch as
     // Android (byte-identical @AppStorage keys). `kSparks` holds the trailing-30-day series the detailed
@@ -122,7 +128,7 @@ struct LiquidTodayView: View {
     /// loader banks a day-keyed 30-day superset; render filters down, so a window change applies instantly.
     @AppStorage("today.keyMetricsWindowDays") private var keyMetricsWindowDays = 14
     @State private var kSparks: [String: [(String, Double)]] = [:]
-    private var enabledKeyMetrics: [KeyMetric] { KeyMetricPrefs.decodeEnabled(keyMetricsRaw) }
+    private var enabledKeyMetrics: [KeyMetric] { KeyMetricPrefs.decodeEnabled(keyMetricsRaw).filter { openMore == nil || $0 != .weight } }
 
     /// #1001: TODAY's in-progress Effort, scored live in `load()` over the same window this view already
     /// resolves for its other reads. nil for a navigated past day, and nil when the scorer has too few
@@ -205,7 +211,7 @@ struct LiquidTodayView: View {
     }
     /// The day key the day-scoped read-outs key on. At offset 0 follows repo.today?.day.
     private var selectedDayKey: String {
-        if selectedDayOffset == 0, let todayKey = repo.today?.day { return todayKey }
+        if openMore == nil, selectedDayOffset == 0, let todayKey = repo.today?.day { return todayKey }
         return Repository.localDayKey(selectedLogicalDay)
     }
     /// The DailyMetric shown for the selected day — read from the cache resolved in load() (was an
@@ -252,7 +258,8 @@ struct LiquidTodayView: View {
     /// per data/day change from load(), never from body.
     private func resolveDisplayDay() -> DailyMetric? {
         if selectedDayOffset == 0 {
-            return repo.today ?? repo.days.last(where: { $0.day == selectedDayKey })
+            if let today = repo.today, today.day == selectedDayKey { return today }
+            return repo.days.last(where: { $0.day == selectedDayKey })
         }
         return repo.days.last(where: { $0.day == selectedDayKey })
     }
@@ -373,8 +380,10 @@ struct LiquidTodayView: View {
                             heroCard
                             if chargeLegacyRRGap { ChargeLegacyRRGapNote() }
                             #if os(iOS)
+                            if showTarget { targetCard }
+                            if compareDays { comparisonCard }
                             if showSteps { liquidCard(for: .steps) }
-                            if compareDays && selectedDayOffset == 0 { comparisonCard }
+                            dailyShortcuts
                             #endif
                         case .liveSession: if liveSessionsBeta { liveSessionStartRow }
                         case .synthesis: synthesisSection
@@ -493,6 +502,9 @@ struct LiquidTodayView: View {
         .sheet(isPresented: $showCoachLauncher) {
             CoachLauncherSheet()
         }
+        #if os(iOS)
+        .sheet(isPresented: $showDailyReport) { TrendsReportSheet(days: repo.days) }
+        #endif
         .sheet(isPresented: $showSettings) {
             NavigationStack {
                 SettingsView()
@@ -610,6 +622,9 @@ struct LiquidTodayView: View {
                     #if os(iOS)
                     Menu {
                         Button { showSettings = true } label: { Label("Settings", systemImage: "gearshape") }
+                        Button { showDailyReport = true } label: {
+                            Label("Export trends report", systemImage: "doc.richtext")
+                        }
                         if let openMore {
                             Button(action: openMore) { Label("More", systemImage: "ellipsis") }
                         }
@@ -723,13 +738,75 @@ struct LiquidTodayView: View {
         return score >= 34 ? StrandPalette.metricAmber : StrandPalette.recovery000
     }
 
+    private var dailyShortcuts: some View {
+        HStack(spacing: NoopMetrics.space2) {
+            shortcut(.health, "Health", "heart.fill", StrandPalette.metricRose)
+            shortcut(.stress, "Stress", "waveform.path.ecg", StrandPalette.metricAmber)
+            shortcut(.workouts, "Workouts", "figure.run", StrandPalette.effortColor)
+        }
+    }
+
+    private func shortcut(_ route: TabRoute, _ label: LocalizedStringKey, _ icon: String, _ color: Color) -> some View {
+        NavigationLink(value: route) {
+            VStack(spacing: NoopMetrics.space2) {
+                Image(systemName: icon).foregroundStyle(color)
+                Text(label).font(StrandFont.caption).foregroundStyle(StrandPalette.textPrimary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 72)
+            .background(NoopPanelSurface(cornerRadius: 18, surfaceOpacity: cardOpacity))
+        }
+        .buttonStyle(LiquidPressStyle())
+    }
+
+    @ViewBuilder private var targetCard: some View {
+        if let band = CoupledView.optimalStrainRange(recovery: displayDay?.recovery) {
+            let lower = Double(band.lowerBound) / 21
+            let upper = Double(band.upperBound) / 21
+            let effort = effortStrain(displayDay)
+            let scale = effortScale == .whoop ? 21.0 : 100.0
+            NavigationLink(value: TabRoute.coupled) {
+                VStack(spacing: NoopMetrics.space3) {
+                    HStack {
+                        Label("Strain target", systemImage: "scope")
+                        Spacer()
+                        Text(verbatim: "\(Int((lower * scale).rounded()))–\(Int((upper * scale).rounded()))")
+                            .monospacedDigit().bold()
+                    }
+                    .font(StrandFont.subhead)
+                    GeometryReader { proxy in
+                        let width = proxy.size.width
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(StrandPalette.effortColor.opacity(0.15))
+                            Capsule().fill(StrandPalette.effortColor).frame(width: width * CGFloat(min(1, max(0, (effort ?? 0) / 100))))
+                            Capsule().strokeBorder(StrandPalette.textPrimary, lineWidth: 1.5)
+                                .frame(width: width * CGFloat(upper - lower))
+                                .offset(x: width * CGFloat(lower))
+                        }
+                    }
+                    .frame(height: 10)
+                }
+                .foregroundStyle(StrandPalette.textPrimary)
+                .padding(NoopMetrics.space4)
+                .background(NoopPanelSurface(cornerRadius: 20, surfaceOpacity: cardOpacity))
+            }
+            .buttonStyle(LiquidPressStyle())
+        }
+    }
+
     private var comparisonCard: some View {
         VStack(spacing: NoopMetrics.space3) {
             HStack {
                 Text("Daily comparison")
                 Spacer()
-                Text("Today").frame(width: 70)
-                Text("Yesterday").frame(width: 70)
+                if selectedDayOffset == 0 {
+                    Text("Today").frame(width: 76)
+                    Text("Yesterday").frame(width: 76)
+                } else {
+                    Text(selectedLogicalDay, format: .dateTime.day().month(.abbreviated)).frame(width: 76)
+                    if let prior = Calendar.current.date(byAdding: .day, value: -1, to: selectedLogicalDay) {
+                        Text(prior, format: .dateTime.day().month(.abbreviated)).frame(width: 76)
+                    }
+                }
             }
             .font(StrandFont.caption)
             .foregroundStyle(StrandPalette.textSecondary)
@@ -737,9 +814,23 @@ struct LiquidTodayView: View {
             comparisonRow("sleep_performance", "Sleep", "%")
             comparisonRow("strain", "Strain", "", decimals: effortScale == .whoop ? 1 : 0)
             Divider()
-            comparisonRow("hrv", "HRV", " ms")
-            comparisonRow("rhr", "Resting HR", " bpm")
-            comparisonRow("resp_rate", "Respiratory rate", "/min", decimals: 1)
+            ForEach(DailyPerformanceGroup.Category.allCases) { group in
+                DisclosureGroup(isExpanded: Binding(
+                    get: { expandedGroups.contains(group) },
+                    set: { expanded in
+                        if expanded { expandedGroups.insert(group) } else { expandedGroups.remove(group) }
+                    }
+                )) {
+                    if expandedGroups.contains(group) {
+                        DailyPerformanceGroup(category: group, date: selectedLogicalDay)
+                            .padding(.top, NoopMetrics.space2)
+                    }
+                } label: {
+                    Label(group.name, systemImage: group.symbol)
+                        .foregroundStyle(group.color).font(StrandFont.subhead)
+                }
+                .tint(group.color)
+            }
         }
         .padding(NoopMetrics.space4)
         .background(NoopPanelSurface(cornerRadius: 20, surfaceOpacity: cardOpacity))
@@ -753,7 +844,11 @@ struct LiquidTodayView: View {
         func value(_ date: Date) -> Double? {
             let day = Repository.localDayKey(date)
             var raw = kSparks[key]?.last(where: { $0.0 == day })?.1
-            if key == "strain", day == Repository.localDayKey(today), displayDay == nil || displayDay?.day == day { raw = effortStrain(displayDay) ?? raw }
+            if date == today {
+                if key == "strain" { raw = effortStrain(displayDay) }
+                if key == "recovery" { raw = displayDay?.recovery }
+                if key == "sleep_performance" { raw = restScore }
+            }
             guard let raw else { return nil }
             let number = key == "strain" ? UnitFormatter.effortValue(raw, scale: effortScale) : raw
             let factor = decimals == 1 ? 10.0 : 1.0
@@ -770,11 +865,15 @@ struct LiquidTodayView: View {
                 Text(title).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 if let current, let previous {
-                    Image(systemName: current == previous ? "equal" : (current > previous ? "arrow.up" : "arrow.down"))
-                        .font(StrandFont.caption)
+                    let difference = current - previous
+                    let suffix = unit == "%" ? " p.p." : ""
+                    let delta = String(format: "%+.\(decimals)f", locale: AppLanguage.activeLocale, difference)
+                    Text(verbatim: difference == 0 ? "=" : delta + suffix)
+                        .font(StrandFont.caption).lineLimit(1)
+                        .foregroundStyle(StrandPalette.textSecondary)
                 }
-                Text(formatted(current)).frame(width: 70)
-                Text(formatted(previous)).foregroundStyle(StrandPalette.textSecondary).frame(width: 70)
+                Text(formatted(current)).bold().frame(width: 76)
+                Text(formatted(previous)).foregroundStyle(StrandPalette.textSecondary).frame(width: 76)
             }
             .font(StrandFont.subhead)
             .monospacedDigit()
@@ -901,6 +1000,7 @@ struct LiquidTodayView: View {
             // reorder in Customise reflects on the home screen live. The hydration filter mirrors classic
             // TodayView's `enabledDashboardCards` and Android's `it != HYDRATION || hydrationEnabled`.
             ForEach(DashboardCardPrefs.decodeEnabled(dashboardCardsRaw)
+                        .filter { openMore == nil || $0 != .stepsAverage30 }
                         .filter { openMore == nil || !showSteps || $0 != .steps }
                         .filter { hydrationEnabled || $0 != .hydration }
                         // Coach off means the AI is off, so the launcher card goes with the tab: leaving it
@@ -1760,11 +1860,11 @@ struct LiquidTodayView: View {
         // Prior-day vitals carry, resolved ONCE here (never in body). Bound to today's own key so it can't
         // echo today's still-forming row; only on today (a past day's own row is the whole story).
         let tkey = cachedDisplayDay?.day ?? selectedDayKey
-        cachedVitalsDay = (selectedDayOffset == 0) ? Repository.lastVitalsDay(days: repo.days, todayKey: tkey) : nil
-        cachedRespDay = (selectedDayOffset == 0) ? Repository.lastRespDay(days: repo.days, todayKey: tkey) : nil
-        cachedHrvDay = (selectedDayOffset == 0) ? Repository.lastHrvDay(days: repo.days, todayKey: tkey) : nil
-        cachedRestingHrDay = (selectedDayOffset == 0) ? Repository.lastRestingHrDay(days: repo.days, todayKey: tkey) : nil
-        cachedSkinTempReadingDay = (selectedDayOffset == 0) ? Repository.lastSkinTempReadingDay(days: repo.days, todayKey: tkey) : nil
+        cachedVitalsDay = (openMore == nil && selectedDayOffset == 0) ? Repository.lastVitalsDay(days: repo.days, todayKey: tkey) : nil
+        cachedRespDay = (openMore == nil && selectedDayOffset == 0) ? Repository.lastRespDay(days: repo.days, todayKey: tkey) : nil
+        cachedHrvDay = (openMore == nil && selectedDayOffset == 0) ? Repository.lastHrvDay(days: repo.days, todayKey: tkey) : nil
+        cachedRestingHrDay = (openMore == nil && selectedDayOffset == 0) ? Repository.lastRestingHrDay(days: repo.days, todayKey: tkey) : nil
+        cachedSkinTempReadingDay = (openMore == nil && selectedDayOffset == 0) ? Repository.lastSkinTempReadingDay(days: repo.days, todayKey: tkey) : nil
         // Charge carry (#543) + the honest label, resolved here for the same reason as the two above: the
         // selector below scans repo.days. Calibration nights come from the SAME `RecoveryScorer` helper the
         // classic Today reads, so the two screens agree on when a wearer is genuinely mid-calibration
@@ -1782,7 +1882,7 @@ struct LiquidTodayView: View {
         )
         cachedChargeDisplay = ChargeDisplay.resolve(
             todayRecovery: day?.recovery,
-            priorScored: priorScored,
+            priorScored: openMore == nil ? priorScored : nil,
             calibrationNights: calNights,
             todayKey: tkey)
 
@@ -1866,7 +1966,7 @@ struct LiquidTodayView: View {
         // the Rest hero's No-Data/calibrating state (same empty treatment Effort uses) instead of freezing.
         restScore = TodayView.freshRestScore(
             todayValue: restByDay[selectedDayKey], lastDay: restSeries.last?.day,
-            lastValue: restSeries.last?.value, isTodaySelected: selectedDayOffset == 0,
+            lastValue: restSeries.last?.value, isTodaySelected: openMore == nil && selectedDayOffset == 0,
             todayKey: selectedDayKey)
         // StressModel loops the full history to build its baseline — run it OFF the main actor so a big
         // history doesn't stutter the UI. Snapshot the inputs (value types) into the detached task.
@@ -1880,7 +1980,12 @@ struct LiquidTodayView: View {
         // a reload. Keys mirror the metric catalog so a tile's graph, its tap-through detail and Android's
         // Window all read the same signal. Rest reuses the already-loaded sleep_performance series.
         let sparkCutoff = Repository.localDayKey(cal.date(byAdding: .day, value: -29, to: dayStart) ?? dayStart)
-        let sparkRows = daysSnapshot.filter { $0.day >= sparkCutoff && $0.day <= selectedDayKey }
+        var sparkRows = daysSnapshot.filter { $0.day >= sparkCutoff && $0.day <= selectedDayKey }
+        if let today = repo.today, today.day >= sparkCutoff, today.day <= selectedDayKey {
+            sparkRows.removeAll { $0.day == today.day }
+            sparkRows.append(today)
+            sparkRows.sort { $0.day < $1.day }
+        }
         // #616: imported-first calorie spark (the day's imported Apple active energy ?: NOOP's on-device
         // estimate) over the window, so a Health-Connect / Apple-only calorie user gets a trend too —
         // matching the imported-first VALUE. Union of imported days + strap-row days. Mirrors Android's
@@ -1930,7 +2035,7 @@ struct LiquidTodayView: View {
         // latest. Without this, swiping to a past day with no strap step count showed today's estimate (the
         // `.last` value) instead of that day's. Mirrors the classic Today's stepsEstByDay[selectedDayKey].
         let stepsByDay = Dictionary(stepsSeries.map { ($0.day, $0.value) }, uniquingKeysWith: { _, last in last })
-        stepsEst = stepsByDay[selectedDayKey] ?? (selectedDayOffset == 0 ? stepsSeries.last?.value : nil)
+        stepsEst = stepsByDay[selectedDayKey] ?? (openMore == nil && selectedDayOffset == 0 ? stepsSeries.last?.value : nil)
         // Imported Apple Health steps for the SELECTED day (max across rows), the middle tier between the
         // measured strap count and the motion estimate. Health Connect is Android-only, so apple-health is
         // the sole import source on iOS. Mirrors Android `stepsForDay` (#377).
@@ -3360,3 +3465,135 @@ private extension View {
         #endif
     }
 }
+
+#if os(iOS)
+/// Only visible groups query history. Keep a pair of observations per signal, keyed by calendar day.
+struct DailyPerformanceGroup: View {
+    enum Category: String, CaseIterable, Identifiable {
+        case recovery, sleep, strain, fitness
+        var id: String { rawValue }
+        var name: String {
+            switch self {
+            case .recovery: return String(localized: "Recovery")
+            case .sleep: return String(localized: "Sleep")
+            case .strain: return String(localized: "Strain")
+            case .fitness: return String(localized: "Health")
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .recovery: return "heart.fill"
+            case .sleep: return "moon.fill"
+            case .strain: return "bolt.fill"
+            case .fitness: return "figure.run"
+            }
+        }
+        var color: Color {
+            switch self {
+            case .recovery: return StrandPalette.recovery100
+            case .sleep: return StrandPalette.restColor
+            case .strain: return StrandPalette.effortColor
+            case .fitness: return StrandPalette.metricPurple
+            }
+        }
+        var keys: [String] {
+            switch self {
+            case .recovery:
+                return ["hrv", "rhr", "resp_rate", "sleep_performance", "spo2", "skin_temp", "stress"]
+            case .sleep:
+                return ["sleep_total_min", "in_bed_min", "sleep_need_min", "sleep_debt_min",
+                        "hours_vs_needed_pct", "sleep_consistency", "sleep_efficiency", "sleep_light_min",
+                        "sleep_deep_min", "sleep_rem_min", "restorative_min", "restorative_pct"]
+            case .strain:
+                return ["steps", "steps_est", "energy_kcal", "avg_hr", "max_hr", "hr_zones13_min",
+                        "hr_zones45_min", "hr_zones_all_min", "strength_min"]
+            case .fitness:
+                return ["vo2max_est", "fitness_age", "body_age", "vitality"]
+            }
+        }
+    }
+
+    let category: Category
+    let date: Date
+    @EnvironmentObject private var repo: Repository
+    @AppStorage(UnitPrefs.systemKey) private var systemRaw = UnitSystem.metric.rawValue
+    @AppStorage(UnitPrefs.temperatureKey) private var temperatureRaw = ""
+    @State private var readings: [String: [String: Double]] = [:]
+    @State private var loadedID = ""
+    private var day: String { Repository.localDayKey(date) }
+    private var prior: String {
+        Calendar.current.date(byAdding: .day, value: -1, to: date).map { Repository.localDayKey($0) } ?? ""
+    }
+    private var requestID: String { "\(repo.deviceId)|\(repo.refreshSeq)|\(category.id)|\(day)" }
+
+    var body: some View {
+        VStack(spacing: NoopMetrics.space3) {
+            if loadedID != requestID {
+                ProgressView()
+            } else {
+                ForEach(category.keys, id: \.self) { key in
+                    if let metric = MetricCatalog.metric(key: key, source: "my-whoop") {
+                        row(metric)
+                    }
+                }
+            }
+        }
+        .task(id: requestID) {
+            let request = requestID
+            let dates = [day, prior]
+            let distance = Calendar.current.dateComponents([.day], from: date, to: Date()).day ?? 0
+            var result: [String: [String: Double]] = [:]
+            for key in category.keys {
+                guard !Task.isCancelled else { return }
+                let points = await repo.exploreSeries(key: key, source: "my-whoop", days: max(5, distance + 5))
+                for point in points where dates.contains(point.day) && point.value.isFinite {
+                    result[key, default: [:]][point.day] = point.value
+                }
+            }
+            guard !Task.isCancelled, requestID == request else { return }
+            readings = result
+            loadedID = request
+        }
+    }
+
+    private func row(_ metric: MetricDescriptor) -> some View {
+        let values = readings[metric.key]
+        let current = values?[day]
+        let previous = values?[prior]
+        let system = UnitSystem(rawValue: systemRaw) ?? .metric
+        let temperature = UnitPrefs.resolveTemperature(system: system, override: temperatureRaw)
+        func display(_ value: Double?) -> String {
+            guard let value else { return "—" }
+            if metric.unit == "min" {
+                let minutes = Int(value.rounded())
+                return minutes < 60 ? "\(minutes) min" : String(format: "%dh%02d", minutes / 60, minutes % 60)
+            }
+            if metric.key == "steps" || metric.key == "steps_est" { return Int(value.rounded()).formatted() }
+            if metric.key == "vo2max_est" { return metric.format(value) + " ml/kg/min" }
+            return metric.format(value, system: system, temperature: temperature)
+        }
+        let title = metric.key == "sleep_performance" ? String(localized: "Sleep") : metric.title
+        return NavigationLink(value: TabRoute.metricSourced(key: metric.key, source: metric.source)) {
+            HStack(spacing: NoopMetrics.space2) {
+                Text(title).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if let current, let previous, metric.key != "skin_temp" ||
+                    VitalBands.isAbsoluteSkinTemp(current) == VitalBands.isAbsoluteSkinTemp(previous) {
+                    Image(systemName: display(current) == display(previous) ? "equal" :
+                            (current > previous ? "arrow.up" : "arrow.down"))
+                        .foregroundStyle(category.color)
+                        .font(StrandFont.caption)
+                }
+                Text(display(current)).bold().frame(width: 76)
+                Text(display(previous)).foregroundStyle(StrandPalette.textSecondary).frame(width: 76)
+            }
+            .font(StrandFont.subhead).monospacedDigit()
+            .minimumScaleFactor(0.75)
+            .foregroundStyle(StrandPalette.textPrimary)
+            .frame(minHeight: 40)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+#endif

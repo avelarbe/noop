@@ -534,7 +534,13 @@ struct MetricExplorerView: View {
             .padding(.bottom, NoopMetrics.sectionGap - 20)
 
             ForEach(MetricCatalog.categories, id: \.self) { category in
+                #if os(iOS)
+                let metrics = MetricCatalog.inCategory(category).filter {
+                    $0.source != "apple-health" && !["weight", "lean_mass", "bmi", "body_fat"].contains($0.key)
+                }
+                #else
                 let metrics = MetricCatalog.inCategory(category)
+                #endif
                 if !metrics.isEmpty {
                     VStack(alignment: .leading, spacing: NoopMetrics.gap) {
                         // Localized at the render site only; `category` itself stays the raw
@@ -716,6 +722,7 @@ private struct MetricRow: View {
 /// StatTile row (Average / Min / Max / Latest / Δ), and a "What correlates" NoopCard.
 struct MetricDetailView: View {
     let metric: MetricDescriptor
+    var showDailyBreakdown = false
     @EnvironmentObject var repo: Repository
     /// #430 parity: the detail carries the SAME backdrop as the screen that pushed it — the day-cycle sky
     /// when the setting is on, the plain canvas when off — so a Key-Metrics tile tap doesn't jar from the
@@ -964,6 +971,23 @@ struct MetricDetailView: View {
         let fellBack = effRange != range
         return ScrollView {
             VStack(alignment: .leading, spacing: NoopMetrics.sectionGap) {
+                #if os(iOS)
+                if showDailyBreakdown {
+                    let group: DailyPerformanceGroup.Category = metric.key == "strain" ? .strain : .recovery
+                    VStack(spacing: NoopMetrics.space3) {
+                        HStack {
+                            Label(group.name, systemImage: group.symbol).foregroundStyle(group.color)
+                            Spacer()
+                            Text("Today").frame(width: 76)
+                            Text("Yesterday").frame(width: 76)
+                        }
+                        .font(StrandFont.subhead)
+                        DailyPerformanceGroup(category: group, date: Repository.logicalDay(Date()))
+                    }
+                    .padding(NoopMetrics.space4)
+                    .background(NoopPanelSurface(cornerRadius: 20, surfaceOpacity: 1))
+                }
+                #endif
                 if loaded && win.isEmpty {
                     // No data in the entire history — keep the range bar for context, then the
                     // honest empty state (no scenic hero floating over nothing). Deliberately
