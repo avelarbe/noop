@@ -380,10 +380,10 @@ struct LiquidTodayView: View {
                             heroCard
                             if chargeLegacyRRGap { ChargeLegacyRRGapNote() }
                             #if os(iOS)
+                            if showSteps { quickReadings }
                             dailyShortcuts
                             if showTarget { targetCard }
                             if compareDays { comparisonCard }
-                            if showSteps { liquidCard(for: .steps) }
                             #endif
                         case .liveSession: if liveSessionsBeta { liveSessionStartRow }
                         case .synthesis: synthesisSection
@@ -758,6 +758,66 @@ struct LiquidTodayView: View {
         return score >= 34 ? StrandPalette.metricAmber : StrandPalette.recovery000
     }
 
+    // A pair of compact, day-scoped readings. The previous value uses the
+    // same source as the current tile, even when multiple sources overlap.
+    private var quickReadings: some View {
+        let stepKey = stepsDetailSource == "apple-health" ? "steps_imported" : stepsDetailKey
+        return HStack(alignment: .top, spacing: NoopMetrics.space2) {
+            quickReading("Rest HR", icon: "heart", tint: StrandPalette.metricRose,
+                         value: displayDay?.restingHr.map(Double.init), key: "rhr",
+                         route: .metricSourced(key: "rhr", source: "my-whoop"))
+            quickReading(stepKey == "steps_est" ? "Steps (estimated)" : "Steps",
+                         icon: "figure.walk", tint: StrandPalette.recovery100,
+                         value: stepCount, key: stepKey,
+                         route: .metricSourced(key: stepsDetailKey, source: stepsDetailSource))
+        }
+    }
+
+    private func quickReading(_ title: LocalizedStringKey, icon: String, tint: Color,
+                              value: Double?, key: String, route: TabRoute) -> some View {
+        let prior = Calendar.current.date(byAdding: .day, value: -1, to: selectedLogicalDay)
+        let previous = prior.flatMap { date in
+            kSparks[key]?.last(where: { $0.0 == Repository.localDayKey(date) })?.1
+        }
+        func number(_ value: Double?) -> String {
+            guard let value, value.isFinite else { return "—" }
+            return Int(value.rounded()).formatted(.number.locale(AppLanguage.activeLocale))
+        }
+        return NavigationLink(value: route) {
+            VStack(alignment: .leading, spacing: NoopMetrics.space2) {
+                HStack(spacing: NoopMetrics.space1) {
+                    Image(systemName: icon).foregroundStyle(tint)
+                    Text(title).font(StrandFont.subhead)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(StrandFont.caption)
+                }.foregroundStyle(StrandPalette.textSecondary)
+                HStack(alignment: .firstTextBaseline, spacing: NoopMetrics.space1) {
+                    Text(verbatim: number(value)).font(StrandFont.title1)
+                    if key == "rhr" { Text(verbatim: "bpm").font(StrandFont.caption) }
+                }
+                if compareDays, let prior {
+                    HStack(spacing: NoopMetrics.space1) {
+                        if selectedDayOffset == 0 {
+                            Text("Yesterday")
+                        } else {
+                            Text(prior, format: .dateTime.day().month(.abbreviated))
+                        }
+                        Text(verbatim: number(previous))
+                        if let value, let previous {
+                            Image(systemName: value.rounded() == previous.rounded() ? "equal" :
+                                  (value > previous ? "arrow.up" : "arrow.down")).foregroundStyle(tint)
+                        }
+                    }.font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
+                }
+            }
+            .lineLimit(1).minimumScaleFactor(0.7).monospacedDigit()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .foregroundStyle(StrandPalette.textPrimary)
+            .padding(NoopMetrics.space3)
+            .background(NoopPanelSurface(tint: tint, surfaceOpacity: cardOpacity))
+        }.buttonStyle(LiquidPressStyle())
+    }
+
     private var dailyShortcuts: some View {
         HStack(spacing: NoopMetrics.space2) {
             shortcut(.health, "Health", "heart.fill", StrandPalette.metricRose)
@@ -831,8 +891,8 @@ struct LiquidTodayView: View {
             }
             .font(StrandFont.caption)
             .foregroundStyle(StrandPalette.textSecondary)
-            comparisonRow("recovery", "Recovery", "%")
             comparisonRow("sleep_performance", "Sleep", "%")
+            comparisonRow("recovery", "Recovery", "%")
             comparisonRow("strain", "Strain", "", decimals: effortScale == .whoop ? 1 : 0)
             Divider()
             ForEach(DailyPerformanceGroup.Category.allCases) { group in
@@ -2017,7 +2077,9 @@ struct LiquidTodayView: View {
         let spo2CandSeries = await spo2CandA
         spo2CandidateByDay = Dictionary(spo2CandSeries.map { ($0.day, $0.value) }, uniquingKeysWith: { _, last in last })
         var winImportedKcal: [String: Double] = [:]
+        var winImportedSteps: [String: Double] = [:]
         for r in appleRowsForSpark where r.day >= sparkCutoff && r.day <= selectedDayKey {
+            if let count = r.steps { winImportedSteps[r.day] = max(winImportedSteps[r.day] ?? 0, Double(count)) }
             if let k = r.activeKcal { winImportedKcal[r.day] = max(winImportedKcal[r.day] ?? 0, k) }
         }
         var winOnDeviceKcal: [String: Double] = [:]
@@ -2040,6 +2102,7 @@ struct LiquidTodayView: View {
             // returned []. Bank the imported-first calorie series (built above) so the sparkline matches the
             // tile's imported-first number and a Health-Connect / Apple-only user gets a trend.
             "energy_kcal": energyKcalSpark,
+            "steps_imported": winImportedSteps.map { ($0.key, $0.value) },
             "steps_est": stepsSeries.filter { $0.day >= sparkCutoff && $0.day <= selectedDayKey }
                 .map { ($0.day, $0.value) },
             "sleep_performance": restSeries.filter { $0.day >= sparkCutoff && $0.day <= selectedDayKey }
@@ -2468,6 +2531,7 @@ private struct LiquidWordmark: View {
 /// COUNTS UP to the value when data lands; tapping the gauge itself splashes (the number is
 /// hit-transparent so the tap reaches the vessel). The label row taps through to the scoring guide.
 private struct HeroScoreCell: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     static let vesselDiameter: CGFloat = 96
 
     let label: String
@@ -2497,20 +2561,19 @@ private struct HeroScoreCell: View {
         #if os(iOS)
         let fraction = CGFloat(min(1, max(0, (score ?? 0) / maxValue)))
         ZStack {
-            Circle().stroke(tint.opacity(0.16), lineWidth: 7)
+            Circle().stroke(StrandPalette.textSecondary.opacity(0.16), lineWidth: NoopMetrics.indicatorTrackHeight)
             Circle().trim(from: 0, to: fraction)
                 .stroke(AngularGradient(colors: [tint.opacity(0.72), tint, tint], center: .center),
-                        style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                        style: StrokeStyle(lineWidth: NoopMetrics.indicatorTrackHeight, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            VStack(spacing: 0) {
-                Text(score == nil ? "—" : spokenScore)
-                    .font(.system(size: 27, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(StrandPalette.textPrimary)
-                Text(verbatim: maxValue == 21 ? "/ 21" : "%")
-                    .font(StrandFont.caption)
-                    .foregroundStyle(tint)
+                .animation(animated ? StrandMotion.drawIn(reduced: reduceMotion) : nil, value: fraction)
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                Text(verbatim: score == nil ? "—" : spokenScore)
+                    .font(StrandFont.rounded(27, weight: .semibold))
+                if maxValue == 100 { Text(verbatim: "%").font(StrandFont.subhead) }
             }
+            .monospacedDigit()
+            .foregroundStyle(StrandPalette.textPrimary)
             .lineLimit(1).minimumScaleFactor(0.6)
             .padding(.horizontal, NoopMetrics.space3)
         }

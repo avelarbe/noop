@@ -100,12 +100,12 @@ struct SleepHRChart: View {
                 // Selected-stage trace overlay: the HR line re-drawn in the stage colour, only
                 // inside that stage's intervals.
                 if let sel = selectedStage {
-                    let ranges = intervals.filter { $0.stage == sel }.map { ($0.start, $0.end) }
+                    let ranges = intervals.filter { $0.stage == sel }
                     var overlay = Path()
                     var lastIn: Int? = nil
                     for b in buckets {
                         let rel = TimeInterval(b.ts) - nightStartTs
-                        let inside = ranges.contains { rel >= $0.0 && rel <= $0.1 }
+                        let inside = SleepPulseRange.stage(at: rel, intervals: ranges) != nil && b.conf >= 0.3
                         if inside {
                             let p = point(b)
                             if let last = lastIn, b.ts - last <= 300 { overlay.addLine(to: p) } else { overlay.move(to: p) }
@@ -147,10 +147,11 @@ struct SleepHRChart: View {
                     let xs = buckets.map {
                         CGFloat((TimeInterval($0.ts) - nightStartTs - origin) / span) * geo.size.width
                     }
-                    if let i = ChartHoverMath.nearestIndex(toX: hx, xs: xs) {
+                    if let i = ChartHoverMath.nearestIndex(toX: hx, xs: xs),
+                       abs(xs[i] - hx) * CGFloat(span) <= geo.size.width * 60 {
                         let b = buckets[i]
                         let elapsed = TimeInterval(b.ts) - nightStartTs
-                        let stage = intervals.first { elapsed >= $0.start && elapsed < $0.end }?.stage.label
+                        let stage = SleepPulseRange.stage(at: elapsed, intervals: intervals)?.label
                         let time = timeFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(b.ts)))
                         let pt = CGPoint(x: xs[i],
                                          y: geo.size.height * (1 - CGFloat((b.bpm - lo) / max(1, hi - lo))))
@@ -176,6 +177,7 @@ struct SleepHRChart: View {
                 }
             })
             .onChange(of: nightStartTs) { _, _ in hoverX = nil }
+            .onChange(of: selectedStage) { _, _ in hoverX = nil }
             #endif
             .onContinuousHover(coordinateSpace: .local) { phase in
                 // Non-animating, as in OverviewHRChart: an animated update makes the readout lag the pointer.
@@ -191,3 +193,67 @@ struct SleepHRChart: View {
         }
     }
 }
+
+/// A bucket covers a minute. A minute that straddles a stage boundary
+/// cannot be attributed to either stage from aggregated data.
+struct SleepPulseRange {
+    let minimum: Double
+    let mean: Double
+    let maximum: Double
+
+    static func stage(at elapsed: TimeInterval, intervals: [SleepInterval]) -> SleepStage? {
+        intervals.first { elapsed >= $0.start && elapsed + 60 <= $0.end }?.stage
+    }
+
+    init?(buckets: [HRBucket], intervals: [SleepInterval], onset: Int, end: Int, stage: SleepStage?) {
+        let usable = buckets.filter { bucket in
+            guard bucket.ts >= onset, bucket.ts + 60 <= end, bucket.conf >= 0.3,
+                  bucket.bpm.isFinite, bucket.minBpm.isFinite, bucket.maxBpm.isFinite else { return false }
+            guard let stage else { return true }
+            return Self.stage(at: TimeInterval(bucket.ts - onset), intervals: intervals) == stage
+        }
+        guard let low = usable.map(\.minBpm).min(), let high = usable.map(\.maxBpm).max() else { return nil }
+        minimum = low
+        maximum = high
+        mean = usable.reduce(0) { $0 + $1.bpm } / Double(usable.count)
+    }
+}
+
+#if os(iOS)
+struct SleepPulseSummary: View {
+    let buckets: [HRBucket]
+    let intervals: [SleepInterval]
+    let onset: Int
+    let end: Int
+    let stage: SleepStage?
+
+    var body: some View {
+        let pulse = SleepPulseRange(buckets: buckets, intervals: intervals, onset: onset, end: end, stage: stage)
+        let tint = stage.map { StrandPalette.sleepStageColor($0) } ?? StrandPalette.restColor
+        VStack(alignment: .leading, spacing: NoopMetrics.space2) {
+            HStack {
+                Label("Heart rate", systemImage: "heart.fill")
+                Spacer()
+                if let stage { Text(stage.label).foregroundStyle(tint) }
+            }.font(StrandFont.subhead)
+            HStack(spacing: NoopMetrics.space1) {
+                reading("Min", pulse?.minimum)
+                reading("Average", pulse?.mean).foregroundStyle(tint)
+                reading("Max", pulse?.maximum)
+            }
+        }
+    }
+
+    private func reading(_ label: LocalizedStringKey, _ value: Double?) -> some View {
+        VStack(spacing: NoopMetrics.space1) {
+            Text(label).font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
+            HStack(alignment: .firstTextBaseline, spacing: NoopMetrics.space1) {
+                Text(verbatim: value.map { String(Int($0.rounded())) } ?? "—").font(StrandFont.title2)
+                Text(verbatim: "bpm").font(StrandFont.caption)
+            }.lineLimit(1).minimumScaleFactor(0.7).monospacedDigit()
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+}
+#endif

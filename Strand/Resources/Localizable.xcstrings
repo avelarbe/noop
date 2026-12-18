@@ -34782,7 +34782,7 @@
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hora de dormir"
+            "value": "Tempo dormindo"
           }
         },
         "ru": {
@@ -83851,7 +83851,7 @@
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Horas versus Necessário"
+            "value": "Horas dormidas vs. necessárias"
           }
         },
         "ru": {
@@ -95758,7 +95758,7 @@
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Luz"
+            "value": "Leve"
           }
         },
         "ru": {
@@ -109976,7 +109976,7 @@
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Na noite seguinte"
+            "value": "Próxima noite"
           }
         },
         "ru": {
@@ -138619,7 +138619,7 @@
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "FC repouso"
+            "value": "FC em repouso"
           }
         },
         "ru": {
@@ -139861,7 +139861,7 @@
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sono Descansoaurador"
+            "value": "Sono restaurador"
           }
         },
         "ru": {
@@ -151903,7 +151903,7 @@
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Frequência cardíaca durante o sono durante a noite"
+            "value": "Frequência cardíaca durante a noite"
           }
         },
         "pl": {
@@ -153517,7 +153517,7 @@
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Análise do estágio"
+            "value": "Fases do sono"
           }
         },
         "ru": {
@@ -155647,7 +155647,7 @@
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Etapas (estimadas)"
+            "value": "Passos estimados"
           }
         },
         "ru": {
@@ -157115,7 +157115,7 @@
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alvo de tensão"
+            "value": "Meta de esforço"
           }
         },
         "pl": {
@@ -163257,7 +163257,7 @@
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toque num estágio para comparar com o teu típico de 30 dias."
+            "value": "Toque em uma fase para comparar com seu padrão de 30 dias."
           }
         },
         "pl": {

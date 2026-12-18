@@ -93,14 +93,17 @@ private struct NightReading {
     }
 }
 
-struct SleepHistoryPanel: View {
+struct SleepHistoryPanel<NightContent: View>: View {
     @EnvironmentObject private var repo: Repository
     let anchor: Date
     let groups: [[CachedSleepSession]]
     let habitual: Int?
+    let sessionRevision: Int?
     @Binding var offset: Int
+    @ViewBuilder let nightContent: () -> NightContent
     @State private var history: [String: NightReading] = [:]
-    @State private var ready = false
+    @State private var loadedID = ""
+    private var requestID: String { "\(repo.deviceId)|\(repo.refreshSeq)|\(groups.count)|\(habitual ?? -1)|\(sessionRevision ?? -1)" }
     @State private var opened: SleepSignal?
     private var key: String { Repository.localDayKey(anchor) }
     private func precedingMonth(_ signal: SleepSignal) -> Double? {
@@ -112,17 +115,56 @@ struct SleepHistoryPanel: View {
     }
     private var week: [Date] { SleepWindow.week.dates(ending: anchor) }
 
+    private func summaryValue(_ signal: SleepSignal, tint: Color) -> some View {
+        Button { opened = signal } label: {
+            VStack(alignment: .leading, spacing: NoopMetrics.space1) {
+                Text(signal.name).font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
+                Text(signal.format(history[key]?.values[signal]))
+                    .font(StrandFont.title2).monospacedDigit().foregroundStyle(tint)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    private var summary: some View {
+        VStack(alignment: .leading, spacing: NoopMetrics.space3) {
+            Button { opened = .duration } label: {
+                VStack(alignment: .leading, spacing: NoopMetrics.space1) {
+                    HStack {
+                        Text(SleepSignal.duration.name).font(StrandFont.subhead)
+                        Spacer()
+                        Image(systemName: "chevron.right").font(StrandFont.caption)
+                    }
+                    Text(SleepSignal.duration.format(history[key]?.values[.duration]))
+                        .font(StrandFont.rounded(40)).monospacedDigit()
+                    if let times = history[key]?.detail(.bed) {
+                        Label(times, systemImage: "moon.stars").font(StrandFont.subhead).monospacedDigit()
+                    }
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            Divider()
+            HStack(alignment: .top, spacing: NoopMetrics.space3) {
+                summaryValue(.bed, tint: StrandPalette.restColor)
+                summaryValue(.efficiency, tint: StrandPalette.recovery100)
+            }
+        }
+        .padding(NoopMetrics.cardPadding)
+        .background(NoopPanelSurface(tint: StrandPalette.restColor))
+    }
+
     var body: some View {
         VStack(spacing: NoopMetrics.space4) {
             HStack {
                 Button { offset += 1 } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }
-                    .disabled(offset + 1 >= groups.count)
+                    .disabled(offset + 1 >= groups.count).accessibilityLabel("Previous night")
                 Spacer()
                 Text(anchor, format: .dateTime.weekday(.wide).day().month(.wide).year()).font(StrandFont.subhead)
                 Spacer()
                 Button { offset -= 1 } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
-                    .disabled(offset == 0)
+                    .disabled(offset == 0).accessibilityLabel("Next night")
             }
+            .background(NoopPanelSurface())
             Button { opened = .score } label: {
                 ZStack {
                     Circle().stroke(StrandPalette.restColor.opacity(0.15), lineWidth: 12)
@@ -134,8 +176,6 @@ struct SleepHistoryPanel: View {
                         Text(SleepSignal.score.format(history[key]?.values[.score]))
                             .font(StrandFont.rounded(50, weight: .bold)).monospacedDigit()
                         Text(SleepSignal.score.name).font(StrandFont.caption)
-                        Text(SleepSignal.duration.format(history[key]?.values[.duration]))
-                            .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
                     }
                 }.frame(width: 226, height: 226).padding(.vertical, NoopMetrics.space4)
             }.buttonStyle(.plain)
@@ -154,6 +194,8 @@ struct SleepHistoryPanel: View {
             }
             .padding(.horizontal, NoopMetrics.space4)
             .background(NoopPanelSurface(cornerRadius: 22))
+            summary
+            nightContent()
             Text("Weekly trends").font(StrandFont.title2).frame(maxWidth: .infinity, alignment: .leading)
             ForEach(SleepSignal.allCases) { signal in
                 Button { opened = signal } label: {
@@ -172,11 +214,11 @@ struct SleepHistoryPanel: View {
                         if let detail = history[key]?.detail(signal) {
                             Text(detail).font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
                         }
-                        if signal == .stress && history[key]?.values[.stress] == nil {
+                        if signal == .stress && !week.contains(where: { history[Repository.localDayKey($0)]?.values[.stress] != nil }) {
                             Text("No overnight stress readings").font(StrandFont.caption)
                         } else {
-                            SleepBars(signal: signal, dates: week, history: history, selected: nil)
-                                .frame(height: 98)
+                            SleepBars(signal: signal, dates: week, history: history, selected: week.indices.last)
+                                .frame(height: NoopMetrics.chartHeight * 0.75)
                         }
                     }
                     .padding(NoopMetrics.space4)
@@ -185,8 +227,12 @@ struct SleepHistoryPanel: View {
             }
         }
         .foregroundStyle(StrandPalette.textPrimary)
-        .disabled(!ready)
-        .task(id: "\(repo.refreshSeq)|\(groups.count)|\(key)|\(habitual ?? -1)") { await load() }
+        .disabled(loadedID != requestID)
+        .task(id: requestID) { await load() }
+        .task(id: "\(loadedID)|\(key)") {
+            guard loadedID == requestID else { return }
+            await loadWeekStress()
+        }
         .sheet(item: $opened) { signal in
             NavigationStack {
                 SleepPeriodView(initial: signal, anchor: anchor, history: history)
@@ -195,6 +241,7 @@ struct SleepHistoryPanel: View {
     }
 
     private func load() async {
+        let request = requestID
         let days = repo.days.sorted { $0.day < $1.day }
         let imported = repo.importedSleep
         let need = SleepModel.sleepNeedMin(days: days)
@@ -232,9 +279,11 @@ struct SleepHistoryPanel: View {
             recent.append(first)
             if recent.count > 14 { recent.removeFirst() }
             var item = result[day] ?? NightReading()
-            item.start = first.effectiveStartTs
+            let onset = SleepModel.nightOnsetTs(main)
+            guard end > onset else { continue }
+            item.start = onset
             item.end = end
-            item.values[.bed] = Double(end - first.effectiveStartTs) / 60
+            item.values[.bed] = Double(end - onset) / 60
             if item.values[.consistency] == nil {
                 item.values[.consistency] = SleepModel.consistencySeries(days: [], sleeps: recent, importedSleep: [:]).latest
             }
@@ -247,12 +296,16 @@ struct SleepHistoryPanel: View {
                 result[point.day, default: NightReading()].values[signal] = point.value
             }
         }
+        guard !Task.isCancelled, request == requestID else { return }
         history = result
-        ready = true
+        loadedID = request
+    }
+
+    private func loadWeekStress() async {
         for date in week.reversed() {
             guard !Task.isCancelled else { return }
             let id = Repository.localDayKey(date)
-            if let item = result[id], let bands = await item.withStress(repo: repo), !Task.isCancelled {
+            if let item = history[id], item.values[.stress] == nil, let bands = await item.withStress(repo: repo), !Task.isCancelled {
                 history[id] = bands
             }
         }
@@ -298,6 +351,16 @@ private struct SleepBars: View {
         let floor: Double = signal.percent ? 100 : 1
         let ceiling = max(floor, (totals + targets).max() ?? 1)
         VStack(spacing: NoopMetrics.space1) {
+            if dates.count == 7 {
+                HStack(spacing: 0) {
+                    ForEach(dates.indices, id: \.self) { i in
+                        Text(signal.format(values[i])).font(StrandFont.captionNumber)
+                            .lineLimit(1).minimumScaleFactor(0.55)
+                            .foregroundStyle(i == selected ? StrandPalette.textPrimary : StrandPalette.textSecondary)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+            }
             Canvas { context, size in
                 let step = size.width / CGFloat(max(1, dates.count))
                 let width = max(1, step * (dates.count > 35 ? 0.85 : 0.56))
@@ -340,7 +403,10 @@ private struct SleepBars: View {
             HStack(spacing: 0) {
                 if dates.count == 7 {
                     ForEach(dates, id: \.self) { day in
-                        Text(day, format: .dateTime.day()).frame(maxWidth: .infinity)
+                        VStack(spacing: NoopMetrics.spaceHalf) {
+                            Text(day, format: .dateTime.weekday(.abbreviated)).lineLimit(1).minimumScaleFactor(0.6)
+                            Text(day, format: .dateTime.day()).monospacedDigit()
+                        }.frame(maxWidth: .infinity)
                     }
                 } else if let start = dates.first, let end = dates.last {
                     Text(start, format: .dateTime.day().month(.abbreviated))
@@ -354,6 +420,7 @@ private struct SleepBars: View {
 
 private struct SleepPeriodView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var signal: SleepSignal
     @State private var window = SleepWindow.week
     @State private var page = 0
@@ -390,6 +457,11 @@ private struct SleepPeriodView: View {
         dates.compactMap { history[Repository.localDayKey($0)]?.values[signal] }
     }
 
+    private func selectDay(_ x: CGFloat, width: CGFloat, count: Int) {
+        guard width > 0, count > 0 else { return }
+        selected = max(0, min(count - 1, Int(x / width * CGFloat(count))))
+    }
+
     private func caption(_ dates: [Date]) -> String {
         let style = Date.FormatStyle.dateTime.day().month(.abbreviated).year().locale(AppLanguage.activeLocale)
         return [dates.first, dates.last].compactMap { $0?.formatted(style) }.joined(separator: " – ")
@@ -422,13 +494,15 @@ private struct SleepPeriodView: View {
                 if let index {
                     Text(dates[index], format: .dateTime.weekday(.wide).day().month(.wide).year())
                     Text(signal.format(item?.values[signal])).font(StrandFont.rounded(40)).monospacedDigit()
+                        .contentTransition(.numericText())
+                        .animation(reduceMotion ? nil : StrandMotion.interactive, value: index)
                     if let detail = item?.detail(signal) { Text(detail).font(StrandFont.caption) }
                     Button("Average") { selected = nil }
                 } else {
                     Text("Average").font(StrandFont.caption)
                     Text(signal.format(average)).font(StrandFont.rounded(40)).monospacedDigit()
                 }
-                if !scanning, let average, let previous {
+                if index == nil, !scanning, let average, let previous {
                     let delta = average.rounded() - previous.rounded()
                     let prefix = delta > 0 ? "+" : delta < 0 ? "−" : ""
                     let diff = signal.percent ? "\(Int(abs(delta))) p.p." : signal.format(abs(delta))
@@ -447,32 +521,29 @@ private struct SleepPeriodView: View {
                     GeometryReader { geo in
                         SleepBars(signal: signal, dates: dates, history: history, selected: index)
                             .contentShape(Rectangle())
-                            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
-                                let x = drag.location.x / max(1, geo.size.width)
-                                selected = max(0, min(dates.count - 1, Int(x * CGFloat(dates.count))))
+                            .onTapGesture(coordinateSpace: .local) { point in
+                                selectDay(point.x, width: geo.size.width, count: dates.count)
+                            }
+                            .simultaneousGesture(DragGesture(minimumDistance: NoopMetrics.space2).onChanged { drag in
+                                guard abs(drag.translation.width) > abs(drag.translation.height) else { return }
+                                selectDay(drag.location.x, width: geo.size.width, count: dates.count)
                             })
                     }.frame(height: 215)
                     HStack {
-                        Button { selected = max(0, (index ?? dates.count - 1) - 1) } label: {
+                        Button { selected = max(0, (index ?? dates.count) - 1) } label: {
                             Image(systemName: "chevron.left.circle").frame(width: 44, height: 44)
-                        }.disabled(index == 0)
+                        }.disabled(index == 0).accessibilityLabel("Previous day")
                         Spacer()
                         Text(verbatim: "\(values.count) / \(dates.count)").monospacedDigit()
                         Spacer()
                         Button { selected = min(dates.count - 1, (index ?? -1) + 1) } label: {
                             Image(systemName: "chevron.right.circle").frame(width: 44, height: 44)
-                        }.disabled(index == dates.count - 1)
+                        }.disabled(index == dates.count - 1).accessibilityLabel("Next day")
                     }
-                    if signal == .score {
-                        ForEach([" > 85%", " 70–85%", " < 70%"], id: \.self) { label in
-                            let count = values.filter { v in
-                                label.contains(">") ? v > 85 : label.contains("<") ? v < 70 : (70...85).contains(v)
-                            }.count
-                            let total = "\(count)×"
-                            HStack { Text(label); Spacer(); Text(verbatim: total) }
-                        }
+                    if signal == .score { SleepScoreDistribution(values: values) }
+                    if signal == .duration {
+                        Label("Sleep Need", systemImage: "minus").foregroundStyle(StrandPalette.recovery100)
                     }
-                    if signal == .duration { Label("Sleep Need", systemImage: "minus").foregroundStyle(StrandPalette.recovery100) }
                     if signal == .restorative {
                         Label("Deep", systemImage: "square.fill").foregroundStyle(StrandPalette.metricRose)
                         Label("REM", systemImage: "square.fill").foregroundStyle(StrandPalette.metricPurple)
@@ -500,5 +571,39 @@ private struct SleepPeriodView: View {
         .onChange(of: window) { _, _ in selected = nil; page = 0 }
         .onChange(of: page) { _, _ in selected = nil }
         .onChange(of: signal) { _, _ in selected = nil }
+    }
+}
+
+/// Use the same rounded percentage as the label. A night shown as 85%
+/// belongs to the middle band, even when the raw value is 85.3.
+private struct SleepScoreDistribution: View {
+    let values: [Double]
+
+    var body: some View {
+        let scores = values.map { $0.rounded() }
+        let high = scores.filter { $0 > 85 }.count
+        let low = scores.filter { $0 < 70 }.count
+        let counts = [high, scores.count - high - low, low]
+        let labels = ["> 85%", "70–85%", "< 70%"]
+        let colors = [StrandPalette.recovery100, StrandPalette.textSecondary, StrandPalette.metricAmber]
+        VStack(spacing: NoopMetrics.space2) {
+            GeometryReader { geometry in
+                HStack(spacing: 0) {
+                    ForEach(counts.indices, id: \.self) { i in
+                        colors[i].frame(width: geometry.size.width * CGFloat(counts[i]) / CGFloat(max(1, scores.count)))
+                    }
+                }
+            }.frame(height: NoopMetrics.indicatorTrackHeight).clipShape(Capsule())
+            ForEach(counts.indices, id: \.self) { i in
+                HStack {
+                    Image(systemName: "square.fill").foregroundStyle(colors[i])
+                    Text(verbatim: labels[i])
+                    Spacer()
+                    Text(verbatim: "\(counts[i])×").monospacedDigit().bold()
+                }.font(StrandFont.subhead)
+            }
+        }
+        .padding(NoopMetrics.cardPadding)
+        .background(NoopPanelSurface())
     }
 }

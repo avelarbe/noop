@@ -149,3 +149,32 @@ are below 50, 50 through 150 and above 150. Only nights with at least half
 the span covered receive a result. The index is an exploratory estimate of
 autonomic activity, independent of the WHOOP score. Check on-device coverage
 and performance on long histories before relying on the charts.
+
+### iPhone design and validation notes
+
+Use the user's WHOOP screenshots for the Sleep → Recovery → Strain order,
+score colors, period selection and comparison hierarchy. The public
+[OpenStrap Edge screenshots](https://github.com/OpenStrap/edge#readme)
+inform the compact paired readings, night summary and within-night inspection.
+This is an independent SwiftUI implementation using NOOP's local data,
+design system and scoring. Keep Edge source, assets, firmware and hosted
+services out of this fork. The visual references do not establish algorithm
+equivalence. Continue to exclude the modules listed above.
+
+- Today groups resting HR and steps under the existing pinned steps switch.
+  Compare each to the previous calendar day from the same source. Check a
+  missed day and the transition between estimated and measured steps.
+- Sleep keeps the user's section order and hidden sections. The default
+  Classic chart appears before weekly history. Tap a stage to filter the
+  heart-rate summary, tap again to clear, and drag the line for minute detail.
+  Extremes use sample minima and maxima. The mean averages one-minute means.
+  Only complete, sufficiently confident minute buckets inside a stage qualify
+  for that stage. A dash indicates insufficient readings. Stage times are
+  estimates. Imports containing only totals show a proportional breakdown.
+- Test a fragmented night, missing heart rate, a totals-only import, a wake
+  time edit and fast night changes. Check portrait scrolling, horizontal
+  inspection, week/month/six-month navigation and a 70% or 85% score.
+- The shared stage display also guards totals-only imports on macOS. The
+  presentation changes target the personal iPhone fork. Android scoring,
+  device communication, backup format and stored records are unchanged.
+  Run both app-build jobs, including SleepPulseRangeTests, before merging.

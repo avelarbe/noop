@@ -175,29 +175,23 @@ struct SleepView: View {
                                             message: "This night's sleep times or total asleep changed by at least five minutes.",
                                             symbol: "checkmark.circle")
                         }
-                        // Bleed past ScreenScaffold's 16/24 gutters so the hero column is edge-to-edge
-                        // in the upper band; the night scene itself is the fixed topBackground.
-                        // Customize sits at the end of the hero (not floating in a blank band).
                         #if os(iOS)
-                        SleepHistoryPanel(anchor: Date(timeIntervalSince1970: Double(heroNight(resolved).session.endTs)),
-                                          groups: navDays, habitual: habitualMidsleepSec, offset: $nightOffset)
-                        sleepArrangeAffordance
+                        phoneSleep(resolved)
                         #else
                         restHero(resolved)
                             .padding(.horizontal, -16)
                             .padding(.top, -24)
                             .staggeredAppear(index: 0)
-                        #endif
                         alarmsEntry
-                        // #sleep-layout: the analytical cards render in the user's saved order minus the
-                        // hidden set, below the pinned Rest hero. Reordered via the Arrange sheet.
                         ForEach(Array(sleepVisibleSections.enumerated()), id: \.element) { idx, section in
                             sleepSectionView(section, resolved).staggeredAppear(index: idx + 1)
                         }
+                        #endif
                     }
                 } else {
                     #if os(iOS)
-                    SleepHistoryPanel(anchor: Date(), groups: navDays, habitual: habitualMidsleepSec, offset: $nightOffset)
+                    SleepHistoryPanel(anchor: Date(), groups: navDays, habitual: habitualMidsleepSec,
+                                      sessionRevision: loadedSleepRefresh, offset: $nightOffset) { EmptyView() }
                     #endif
                     emptyState
                     alarmsEntry
@@ -480,6 +474,31 @@ struct SleepView: View {
         return AnalyticsEngine.Rest.composite(daily: daily)
     }
 
+    #if os(iOS)
+    // Keep the saved section order. Insert history after the timeline, so a user
+    // can inspect this night without scrolling past nine weekly charts first.
+    private func phoneSleep(_ model: SleepModel) -> some View {
+        let sections = sleepVisibleSections
+        let split = sections.firstIndex(of: .stages).map { $0 + 1 } ?? 0
+        let wake = nightOffset == 0 ? model.night.session.endTs
+            : (navNight?.session.endTs ?? sessionRow(at: nightOffset)?.endTs)
+        let date = wake.map { Date(timeIntervalSince1970: Double($0)) } ?? Date()
+        return VStack(spacing: NoopMetrics.sectionSpacing) {
+            SleepHistoryPanel(anchor: date, groups: navDays, habitual: habitualMidsleepSec,
+                              sessionRevision: loadedSleepRefresh, offset: $nightOffset) {
+                sleepArrangeAffordance
+                alarmsEntry
+                ForEach(Array(sections.prefix(split))) { section in
+                    sleepSectionView(section, model)
+                }
+            }
+            ForEach(Array(sections.dropFirst(split))) { section in
+                sleepSectionView(section, model)
+            }
+        }
+    }
+    #endif
+
     /// Dispatch a reorderable Sleep section to its card. Naps rides with `.stages` (drawn inside the stages
     /// hero); the Rest hero is pinned outside this list. Mirrors the Android SleepScreen `when(section)`.
     @ViewBuilder
@@ -678,12 +697,16 @@ struct SleepView: View {
             // to the same honest stage-less stub path the navigated browse uses, instead of drawing
             // a zeroed stage card. History stays browsable and the edit pencil stays reachable.
             if nightOffset == 0, !model.isStubNight {
+                #if !os(iOS)
                 nightNavHeader(trailing: model.night.spanLabel)
+                #endif
                 sleepWindowRow(model.night)
                 stageCard(model.night, intervals: model.intervals)
                 napSection(model.night)
             } else if let night = navNight {
+                #if !os(iOS)
                 nightNavHeader(trailing: night.spanLabel)
+                #endif
                 sleepWindowRow(night)
                 stageCard(night, intervals: night.intervals)
                 napSection(night)
@@ -692,7 +715,9 @@ struct SleepView: View {
                 let stub = Night(session: session, stages: Stages(awake: 0, light: 0, deep: 0, rem: 0),
                                  sourceBlocks: dayBlocks(at: nightOffset),
                                  habitualMidsleepSec: habitualMidsleepSec)
+                #if !os(iOS)
                 nightNavHeader(trailing: stub.spanLabel)
+                #endif
                 sleepWindowRow(stub)
                 ChartCard(
                     title: "Stage breakdown",
@@ -862,7 +887,9 @@ struct SleepView: View {
             ? String(localized: "\(durationText(night.timeInBed)) in bed · \(efficiencyText(night)) efficiency · \(stageCaption)")
             : String(localized: "\(durationText(night.timeInBed)) in bed · \(efficiencyText(night)) efficiency")
         VStack(alignment: .leading, spacing: NoopMetrics.space2) {
-            if intervals.count >= 2 {
+            // Totals-only imports have no stage timestamps. Never assign a
+            // measured heart rate to a reconstructed stage.
+            if isPersisted && intervals.count >= 2 {
                 // #sleep-chart-style (Settings → Appearance): Classic keeps the per-stage timeline ROWS
                 // (ryanAtriumAi #988) — hatched track = the whole night, solid segments = when that stage
                 // occurred, tap a row to highlight it. Filled/Ribbon draw the WHOOP-style single stepped
@@ -891,7 +918,7 @@ struct SleepView: View {
             // (≥2-segment) hypnogram so the strip aligns with a genuine timeline; the proportional stage-bar
             // fallback has no timeline to anchor to. Placed OUTSIDE the fixed-height ChartCard so it doesn't
             // clip the hypnogram. Honest empty state inside `motionStrip` when no group fragment has motion.
-            if intervals.count >= 2 {
+            if isPersisted && intervals.count >= 2 {
                 motionStrip(night)
             }
             // H9 — when the engine's Rest confidence flags this night's staging as low-confidence (a
@@ -928,10 +955,13 @@ struct SleepView: View {
         }
         // WHOOP top-chart data (ryanAtriumAi #988): 1-min sleeping-HR buckets for THIS night, reloaded
         // only when the displayed night changes (same `.task(id:)` pattern the other per-night loads use).
-        .task(id: night.session.startTs) {
-            nightHR = await repo.hrBuckets(from: night.session.startTs,
-                                           to: night.session.endTs,
-                                           bucketSeconds: 60)
+        .task(id: "\(repo.deviceId)|\(repo.refreshSeq)|\(night.session.effectiveStartTs)|\(night.session.endTs)") {
+            nightHR = []
+            guard isPersisted else { return }
+            let samples = await repo.hrBuckets(from: night.session.effectiveStartTs,
+                                               to: night.session.endTs, bucketSeconds: 60)
+            guard !Task.isCancelled else { return }
+            nightHR = samples
         }
     }
 
@@ -1205,6 +1235,12 @@ struct SleepView: View {
         // same colour world as the rest of the screen. Bevel treatment — content unchanged.
         NoopCard(padding: NoopMetrics.cardInnerPadding, tint: StrandPalette.restColor) {
             VStack(alignment: .leading, spacing: NoopMetrics.rowSpacing) {
+                #if os(iOS)
+                HStack(spacing: NoopMetrics.space3) {
+                    mainSleepFooter(night)
+                    wakeEditButton(night)
+                }
+                #else
                 HStack(spacing: 0) {
                     sleepTime(icon: "moon.zzz.fill", label: "Asleep", value: night.onsetText)
                     Spacer(minLength: 12)
@@ -1219,6 +1255,7 @@ struct SleepView: View {
                 // REAL per-day merge winner; the info button reveals the foundation reason for the pick.
                 Divider().overlay(StrandPalette.hairline)
                 mainSleepFooter(night)
+                #endif
             }
         }
     }
@@ -1476,15 +1513,27 @@ struct SleepView: View {
     /// tangle with another stage's, which is exactly why WHOOP renders sleep this way.
     @ViewBuilder
     private func stageTimeline(_ s: Stages, intervals: [SleepInterval], night: Night) -> some View {
+        #if os(iOS)
+        // Use actual stage boundaries for both the finger cursor and the row highlights.
+        let smoothed = intervals.sorted { $0.start < $1.start }
+        let origin: TimeInterval = 0
+        let span = max(1, TimeInterval(night.session.endTs - night.session.effectiveStartTs))
+        #else
         // Light display smoothing (90s) keeps WHOOP's fine tick texture while dropping epoch noise;
         // the hypnogram needed 300s because stages shared one staircase — rows tolerate detail.
         let smoothed = Hypnogram.displaySmoothed(intervals.sorted { $0.start < $1.start }, minDuration: 90)
         let origin = smoothed.first?.start ?? 0
         let span = max(1, (smoothed.map(\.end).max() ?? 1) - origin)
+        #endif
         VStack(alignment: .leading, spacing: NoopMetrics.space2) {
             // WHOOP's hero pair: HOURS OF SLEEP + RESTORATIVE SLEEP (deep + REM), each against
             // its 30-day typical.
+            #if os(iOS)
+            SleepPulseSummary(buckets: nightHR, intervals: smoothed, onset: night.session.effectiveStartTs,
+                              end: night.session.endTs, stage: selectedStage)
+            #else
             sleepHeadline(s)
+            #endif
             // WHOOP's sleeping heart-rate chart above the rows: thin HR trace across the night.
             // Selecting a stage tints the trace + washes the chart columns during that stage.
             SleepHRChart(nightHR: nightHR, intervals: smoothed, origin: origin, span: span, night: night,
@@ -2124,7 +2173,7 @@ struct SleepView: View {
 
     /// Efficiency in percent. Prefer the stored session value, else asleep / time-in-bed.
     private func efficiencyPct(_ night: Night) -> Double? {
-        if let stored = night.session.efficiency ?? repo.today?.efficiency {
+        if let stored = night.session.efficiency {
             return stored <= 1.0 ? stored * 100 : stored
         }
         let bed = night.timeInBed

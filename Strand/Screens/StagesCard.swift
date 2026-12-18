@@ -78,7 +78,7 @@ struct StageDetailView: View {
             ? String(localized: "\(durationText(night.timeInBed)) in bed · \(efficiencyText(night)) efficiency · \(stageCaption)")
             : String(localized: "\(durationText(night.timeInBed)) in bed · \(efficiencyText(night)) efficiency")
         VStack(alignment: .leading, spacing: NoopMetrics.space2) {
-            if intervals.count >= 2 {
+            if isPersisted && intervals.count >= 2 {
                 // #sleep-chart-style: Classic keeps the per-stage timeline ROWS (ryanAtriumAi #988);
                 // Filled/Ribbon draw the WHOOP-style stepped hypnogram with the breakdown rows as the
                 // legend — switching with the Sleep tab and Android's StagesHostCard.
@@ -105,7 +105,7 @@ struct StageDetailView: View {
             // (≥2-segment) hypnogram so the strip aligns with a genuine timeline; the proportional stage-bar
             // fallback has no timeline to anchor to. Placed OUTSIDE the fixed-height ChartCard so it doesn't
             // clip the hypnogram. Honest empty state inside `motionStrip` when no group fragment has motion.
-            if intervals.count >= 2 {
+            if isPersisted && intervals.count >= 2 {
                 motionStrip(night)
             }
             // H9 — when the engine's Rest confidence flags this night's staging as low-confidence (a
@@ -138,10 +138,13 @@ struct StageDetailView: View {
         }
         // WHOOP top-chart data (ryanAtriumAi #988): 1-min sleeping-HR buckets for THIS night, reloaded
         // only when the displayed night changes (same `.task(id:)` pattern the other per-night loads use).
-        .task(id: night.session.startTs) {
-            nightHR = await repo.hrBuckets(from: night.session.startTs,
-                                           to: night.session.endTs,
-                                           bucketSeconds: 60)
+        .task(id: "\(repo.deviceId)|\(repo.refreshSeq)|\(night.session.effectiveStartTs)|\(night.session.endTs)") {
+            nightHR = []
+            guard isPersisted else { return }
+            let samples = await repo.hrBuckets(from: night.session.effectiveStartTs,
+                                               to: night.session.endTs, bucketSeconds: 60)
+            guard !Task.isCancelled else { return }
+            nightHR = samples
         }
     }
 
@@ -473,15 +476,27 @@ struct StageDetailView: View {
     /// tangle with another stage's, which is exactly why WHOOP renders sleep this way.
     @ViewBuilder
     private func stageTimeline(_ s: Stages, intervals: [SleepInterval], night: Night) -> some View {
+        #if os(iOS)
+        // Use actual stage boundaries for both the finger cursor and the row highlights.
+        let smoothed = intervals.sorted { $0.start < $1.start }
+        let origin: TimeInterval = 0
+        let span = max(1, TimeInterval(night.session.endTs - night.session.effectiveStartTs))
+        #else
         // Light display smoothing (90s) keeps WHOOP's fine tick texture while dropping epoch noise;
         // the hypnogram needed 300s because stages shared one staircase — rows tolerate detail.
         let smoothed = Hypnogram.displaySmoothed(intervals.sorted { $0.start < $1.start }, minDuration: 90)
         let origin = smoothed.first?.start ?? 0
         let span = max(1, (smoothed.map(\.end).max() ?? 1) - origin)
+        #endif
         VStack(alignment: .leading, spacing: NoopMetrics.space2) {
             // WHOOP's hero pair: HOURS OF SLEEP + RESTORATIVE SLEEP (deep + REM), each against
             // its 30-day typical.
+            #if os(iOS)
+            SleepPulseSummary(buckets: nightHR, intervals: smoothed, onset: night.session.effectiveStartTs,
+                              end: night.session.endTs, stage: selectedStage)
+            #else
             sleepHeadline(s)
+            #endif
             // WHOOP's sleeping heart-rate chart above the rows: thin HR trace across the night.
             // Selecting a stage tints the trace + washes the chart columns during that stage.
             SleepHRChart(nightHR: nightHR, intervals: smoothed, origin: origin, span: span, night: night,
@@ -720,7 +735,7 @@ struct StageDetailView: View {
 
     /// Efficiency in percent. Prefer the stored session value, else asleep / time-in-bed.
     private func efficiencyPct(_ night: Night) -> Double? {
-        if let stored = night.session.efficiency ?? repo.today?.efficiency {
+        if let stored = night.session.efficiency {
             return stored <= 1.0 ? stored * 100 : stored
         }
         let bed = night.timeInBed
