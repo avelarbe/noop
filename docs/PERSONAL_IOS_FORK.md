@@ -118,3 +118,63 @@ relying on a new release.
   Test end, early and disabled rest alerts on a connected strap. Check locked
   and unlocked behavior separately. The app schedules these alerts locally.
 - Verify history and backup after an in-place SideStore update.
+
+## Daily performance (12.3.0)
+
+The iPhone performance dashboard compares the selected logical day to the
+immediately preceding calendar day, including across month and year boundaries.
+For example, 90% after 80% is +10 percentage points. Missing readings stay
+blank (dash), including when an older scored day exists. This supersedes the
+prior-night carry described above. Detailed charts may show long-term history.
+The target band uses the same recovery bands as the NOOP target notification.
+
+The personal dashboard omits body composition, Journal, medical-grade features,
+cycle and pregnancy coaching, lab panels and Apple Health. Preserve existing
+records during updates. Do not add integrations for these modules.
+Use the gear to export a trends report. Open a comparison group for details,
+then tap a metric for its own history. Review at narrow phone widths and with
+larger text, including missing nights and changes of year.
+
+## Sleep history on iPhone
+
+Sleep history uses the wake day. The upper chevrons page through periods and
+the lower chevrons move one calendar day. Windows end on the selected night.
+Compare averages against the immediately preceding window, omitting missing
+observations. Home keeps its previous-day reference. The sleep overview shows
+a separate mean of available readings in the 30 preceding calendar days.
+
+Overnight stress is experimental. Baevsky SI is computed over five-minute RR
+windows with at least 150 beats spanning at least 270 seconds. The local bands
+are below 50, 50 through 150 and above 150. Only nights with at least half
+the span covered receive a result. The index is an exploratory estimate of
+autonomic activity, independent of the WHOOP score. Check on-device coverage
+and performance on long histories before relying on the charts.
+
+### iPhone design and validation notes
+
+Use the user's WHOOP screenshots for the Sleep → Recovery → Strain order,
+score colors, period selection and comparison hierarchy. The public
+[OpenStrap Edge screenshots](https://github.com/OpenStrap/edge#readme)
+inform the compact paired readings, night summary and within-night inspection.
+This is an independent SwiftUI implementation using NOOP's local data,
+design system and scoring. Keep Edge source, assets, firmware and hosted
+services out of this fork. The visual references do not establish algorithm
+equivalence. Continue to exclude the modules listed above.
+
+- Today groups resting HR and steps under the existing pinned steps switch.
+  Compare each to the previous calendar day from the same source. Check a
+  missed day and the transition between estimated and measured steps.
+- Sleep keeps the user's section order and hidden sections. The default
+  Classic chart appears before weekly history. Tap a stage to filter the
+  heart-rate summary, tap again to clear, and drag the line for minute detail.
+  Extremes use sample minima and maxima. The mean averages one-minute means.
+  Only complete, sufficiently confident minute buckets inside a stage qualify
+  for that stage. A dash indicates insufficient readings. Stage times are
+  estimates. Imports containing only totals show a proportional breakdown.
+- Test a fragmented night, missing heart rate, a totals-only import, a wake
+  time edit and fast night changes. Check portrait scrolling, horizontal
+  inspection, week/month/six-month navigation and a 70% or 85% score.
+- The shared stage display also guards totals-only imports on macOS. The
+  presentation changes target the personal iPhone fork. Android scoring,
+  device communication, backup format and stored records are unchanged.
+  Run both app-build jobs, including SleepPulseRangeTests, before merging.

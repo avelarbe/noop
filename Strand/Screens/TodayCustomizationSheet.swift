@@ -14,6 +14,16 @@ enum TodayCustomizationDestination: String, Identifiable, Hashable {
 }
 
 struct TodayCustomizationSheet: View {
+    #if os(iOS)
+    private static let excludedSections: Set<TodaySection> = [.journal, .menstrualCycle]
+    private static let excludedMetrics: Set<KeyMetric> = [.weight]
+    private static let excludedCards: Set<DashboardCard> = [.stepsAverage30]
+    #else
+    private static let excludedSections = Set<TodaySection>()
+    private static let excludedMetrics = Set<KeyMetric>()
+    private static let excludedCards = Set<DashboardCard>()
+    #endif
+
     @Environment(\.dismiss) private var dismiss
 
     private enum Route: Hashable {
@@ -81,19 +91,19 @@ struct TodayCustomizationSheet: View {
         _dashboardCardsRaw = dashboardCardsRaw
         _hostedCardsRaw = hostedCardsRaw
 
-        let fullSectionOrder = TodayLayoutPrefs.decodeOrder(sectionOrderRaw.wrappedValue)
+        let fullSectionOrder = TodayLayoutPrefs.decodeOrder(sectionOrderRaw.wrappedValue).filter { !Self.excludedSections.contains($0) }
         let hiddenSectionSet = Set(TodayLayoutPrefs.decodeHidden(hiddenSectionsRaw.wrappedValue))
         let sections = EditableLayoutDraft(
             visible: fullSectionOrder.filter { !hiddenSectionSet.contains($0) },
             hidden: fullSectionOrder.filter { hiddenSectionSet.contains($0) }
         )
         let metrics = EditableLayoutDraft(
-            visible: KeyMetricPrefs.decodeEnabled(keyMetricsRaw.wrappedValue),
-            allItems: KeyMetric.defaultOrder
+            visible: KeyMetricPrefs.decodeEnabled(keyMetricsRaw.wrappedValue).filter { !Self.excludedMetrics.contains($0) },
+            allItems: KeyMetric.defaultOrder.filter { !Self.excludedMetrics.contains($0) }
         )
         let cards = EditableLayoutDraft(
-            visible: DashboardCardPrefs.decodeEnabled(dashboardCardsRaw.wrappedValue),
-            allItems: DashboardCard.canonicalOrder
+            visible: DashboardCardPrefs.decodeEnabled(dashboardCardsRaw.wrappedValue).filter { !Self.excludedCards.contains($0) },
+            allItems: DashboardCard.canonicalOrder.filter { !Self.excludedCards.contains($0) }
         )
         let hosted = EditableLayoutDraft(
             visible: HostedCardPrefs.decodeEnabled(hostedCardsRaw.wrappedValue),
@@ -197,20 +207,20 @@ struct TodayCustomizationSheet: View {
         switch currentDestination {
         case .today:
             sectionDraft = EditableLayoutDraft(
-                visible: TodaySection.defaultOrder,
-                allItems: TodaySection.defaultOrder
+                visible: TodaySection.defaultOrder.filter { !Self.excludedSections.contains($0) },
+                allItems: TodaySection.defaultOrder.filter { !Self.excludedSections.contains($0) }
             )
         case .keyMetrics:
             keyMetricDraft = EditableLayoutDraft(
-                visible: KeyMetric.defaultOrder,
-                allItems: KeyMetric.defaultOrder
+                visible: KeyMetric.defaultOrder.filter { !Self.excludedMetrics.contains($0) },
+                allItems: KeyMetric.defaultOrder.filter { !Self.excludedMetrics.contains($0) }
             )
             detailed = false
             windowDays = 14
         case .yourCards:
             dashboardDraft = EditableLayoutDraft(
-                visible: DashboardCard.defaultSelection,
-                allItems: DashboardCard.canonicalOrder
+                visible: DashboardCard.defaultSelection.filter { !Self.excludedCards.contains($0) },
+                allItems: DashboardCard.canonicalOrder.filter { !Self.excludedCards.contains($0) }
             )
         case .addedCards:
             hostedDraft = EditableLayoutDraft(

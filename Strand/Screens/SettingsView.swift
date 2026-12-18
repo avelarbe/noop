@@ -1722,6 +1722,7 @@ struct SettingsView: View {
 
                 rowDivider
 
+                #if !os(iOS)
                 Toggle(isOn: $journalReminderEnabled) {
                     Text("Journal reminder")
                         .font(StrandFont.subhead)
@@ -1738,6 +1739,7 @@ struct SettingsView: View {
 
                 rowDivider
 
+                #endif
                 Toggle(isOn: $workoutKeepScreenOn) {
                     Text("Keep screen on during a workout")
                         .font(StrandFont.subhead)
@@ -1881,6 +1883,7 @@ struct SettingsView: View {
     @AppStorage("noop.liquidTodayEnabled") private var liquidTodayEnabled = true
     #if os(iOS)
     @AppStorage("personal.showSteps") private var showPinnedSteps = true
+    @AppStorage("personal.showTarget") private var showPersonalTarget = true
     @AppStorage("personal.compare") private var compareDays = true
     @AppStorage(LiftRestPrefs.secondsKey) private var personalRest = 90
     @AppStorage(LiftRestPrefs.enabledKey) private var restAlertEnabled = true
@@ -1893,6 +1896,7 @@ struct SettingsView: View {
                 Toggle("Performance dashboard", isOn: $liquidTodayEnabled)
                 if liquidTodayEnabled {
                     Toggle("Pin steps below rings", isOn: $showPinnedSteps)
+                    Toggle("Strain target", isOn: $showPersonalTarget)
                     Toggle("Daily comparison", isOn: $compareDays)
                 }
                 Divider()

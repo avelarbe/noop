@@ -1,6 +1,12 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Hours of sleep": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Hours of sleep"}}, "pt-PT": {"stringUnit": {"state": "translated", "value": "Horas de sono"}}, "es": {"stringUnit": {"state": "translated", "value": "Horas de sueño"}}, "de": {"stringUnit": {"state": "translated", "value": "Schlafdauer"}}, "fr": {"stringUnit": {"state": "translated", "value": "Heures de sommeil"}}, "it": {"stringUnit": {"state": "translated", "value": "Ore di sonno"}}, "pl": {"stringUnit": {"state": "translated", "value": "Godziny snu"}}, "ru": {"stringUnit": {"state": "translated", "value": "Часы сна"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "睡眠时长"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "睡眠時長"}}}},
+    "High sleep stress": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "High sleep stress"}}, "pt-PT": {"stringUnit": {"state": "translated", "value": "Estresse alto no sono (estimado)"}}, "es": {"stringUnit": {"state": "translated", "value": "Estrés alto durante el sueño (estimado)"}}, "de": {"stringUnit": {"state": "translated", "value": "Hoher Schlafstress (geschätzt)"}}, "fr": {"stringUnit": {"state": "translated", "value": "Stress élevé la nuit (estimé)"}}, "it": {"stringUnit": {"state": "translated", "value": "Stress elevato nel sonno (stima)"}}, "pl": {"stringUnit": {"state": "translated", "value": "Wysoki stres we śnie (szacunek)"}}, "ru": {"stringUnit": {"state": "translated", "value": "Высокий стресс во сне (оценка)"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "睡眠高压力（估算）"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "睡眠高壓力（估算）"}}}},
+    "Weekly trends": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Weekly trends"}}, "pt-PT": {"stringUnit": {"state": "translated", "value": "Histórico semanal"}}, "es": {"stringUnit": {"state": "translated", "value": "Tendencias semanales"}}, "de": {"stringUnit": {"state": "translated", "value": "Wochentrends"}}, "fr": {"stringUnit": {"state": "translated", "value": "Tendances hebdomadaires"}}, "it": {"stringUnit": {"state": "translated", "value": "Tendenze settimanali"}}, "pl": {"stringUnit": {"state": "translated", "value": "Trendy tygodniowe"}}, "ru": {"stringUnit": {"state": "translated", "value": "Динамика за неделю"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "每周趋势"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "每週趨勢"}}}},
+    "No overnight stress readings": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No overnight stress readings"}}, "pt-PT": {"stringUnit": {"state": "translated", "value": "Sem dados suficientes dos intervalos entre batimentos"}}, "es": {"stringUnit": {"state": "translated", "value": "Sin datos suficientes de intervalos entre latidos"}}, "de": {"stringUnit": {"state": "translated", "value": "Zu wenige Herzschlagintervalle"}}, "fr": {"stringUnit": {"state": "translated", "value": "Intervalles cardiaques insuffisants"}}, "it": {"stringUnit": {"state": "translated", "value": "Intervalli cardiaci insufficienti"}}, "pl": {"stringUnit": {"state": "translated", "value": "Za mało odstępów między uderzeniami"}}, "ru": {"stringUnit": {"state": "translated", "value": "Недостаточно данных об интервалах между ударами"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "心跳间隔数据不足"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "心跳間隔資料不足"}}}},
+    "Week": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Week"}}, "pt-PT": {"stringUnit": {"state": "translated", "value": "Semana"}}, "es": {"stringUnit": {"state": "translated", "value": "Semana"}}, "de": {"stringUnit": {"state": "translated", "value": "Woche"}}, "fr": {"stringUnit": {"state": "translated", "value": "Semaine"}}, "it": {"stringUnit": {"state": "translated", "value": "Settimana"}}, "pl": {"stringUnit": {"state": "translated", "value": "Tydzień"}}, "ru": {"stringUnit": {"state": "translated", "value": "Неделя"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "周"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "週"}}}},
+    "Month": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Month"}}, "pt-PT": {"stringUnit": {"state": "translated", "value": "Mês"}}, "es": {"stringUnit": {"state": "translated", "value": "Mes"}}, "de": {"stringUnit": {"state": "translated", "value": "Monat"}}, "fr": {"stringUnit": {"state": "translated", "value": "Mois"}}, "it": {"stringUnit": {"state": "translated", "value": "Mese"}}, "pl": {"stringUnit": {"state": "translated", "value": "Miesiąc"}}, "ru": {"stringUnit": {"state": "translated", "value": "Месяц"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "月"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "月"}}}},
     "Rest vibration": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Rest vibration"}}, "pt-PT": {"stringUnit": {"state": "translated", "value": "Vibração de descanso"}}, "de": {"stringUnit": {"state": "translated", "value": "Pausenvibration"}}, "es": {"stringUnit": {"state": "translated", "value": "Vibración de descanso"}}, "fr": {"stringUnit": {"state": "translated", "value": "Vibration de repos"}}, "it": {"stringUnit": {"state": "translated", "value": "Vibrazione per il recupero"}}, "pl": {"stringUnit": {"state": "translated", "value": "Wibracje podczas przerwy"}}, "ru": {"stringUnit": {"state": "translated", "value": "Вибрация при отдыхе"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "休息振动提醒"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "休息震動提醒"}}}},
     "Dashboard and training": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Dashboard and training"}}, "pt-PT": {"stringUnit": {"state": "translated", "value": "Tela inicial e treino"}}, "de": {"stringUnit": {"state": "translated", "value": "Übersicht und Training"}}, "es": {"stringUnit": {"state": "translated", "value": "Inicio y entrenamiento"}}, "fr": {"stringUnit": {"state": "translated", "value": "Accueil et entraînement"}}, "it": {"stringUnit": {"state": "translated", "value": "Home e allenamento"}}, "pl": {"stringUnit": {"state": "translated", "value": "Pulpit i trening"}}, "ru": {"stringUnit": {"state": "translated", "value": "Главный экран и тренировки"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "主页与训练"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "首頁與訓練"}}}},
     "Training": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Training"}}, "pt-PT": {"stringUnit": {"state": "translated", "value": "Treino"}}, "de": {"stringUnit": {"state": "translated", "value": "Krafttraining"}}, "es": {"stringUnit": {"state": "translated", "value": "Entreno"}}, "fr": {"stringUnit": {"state": "translated", "value": "Entraînement"}}, "it": {"stringUnit": {"state": "translated", "value": "Allenamento"}}, "pl": {"stringUnit": {"state": "translated", "value": "Trening"}}, "ru": {"stringUnit": {"state": "translated", "value": "Тренировка"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "训练"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "訓練"}}}},
@@ -34776,7 +34782,7 @@
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hora de dormir"
+            "value": "Tempo dormindo"
           }
         },
         "ru": {
@@ -83845,7 +83851,7 @@
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Horas versus Necessário"
+            "value": "Horas dormidas vs. necessárias"
           }
         },
         "ru": {
@@ -95752,7 +95758,7 @@
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Luz"
+            "value": "Leve"
           }
         },
         "ru": {
@@ -109970,7 +109976,7 @@
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Na noite seguinte"
+            "value": "Próxima noite"
           }
         },
         "ru": {
@@ -138613,7 +138619,7 @@
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "FC repouso"
+            "value": "FC em repouso"
           }
         },
         "ru": {
@@ -139855,7 +139861,7 @@
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sono Descansoaurador"
+            "value": "Sono restaurador"
           }
         },
         "ru": {
@@ -151897,7 +151903,7 @@
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Frequência cardíaca durante o sono durante a noite"
+            "value": "Frequência cardíaca durante a noite"
           }
         },
         "pl": {
@@ -153511,7 +153517,7 @@
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Análise do estágio"
+            "value": "Fases do sono"
           }
         },
         "ru": {
@@ -155641,7 +155647,7 @@
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Etapas (estimadas)"
+            "value": "Passos estimados"
           }
         },
         "ru": {
@@ -157109,7 +157115,7 @@
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alvo de tensão"
+            "value": "Meta de esforço"
           }
         },
         "pl": {
@@ -163251,7 +163257,7 @@
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toque num estágio para comparar com o teu típico de 30 dias."
+            "value": "Toque em uma fase para comparar com seu padrão de 30 dias."
           }
         },
         "pl": {
