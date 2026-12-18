@@ -599,7 +599,7 @@ private struct SleepScoreDistribution: View {
                     Image(systemName: "square.fill").foregroundStyle(colors[i])
                     Text(verbatim: labels[i])
                     Spacer()
-                    Text(verbatim: "\(counts[i])×").monospacedDigit().bold()
+                    Text(counts[i], format: .number).monospacedDigit().bold()
                 }.font(StrandFont.subhead)
             }
         }
